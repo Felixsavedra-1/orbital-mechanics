@@ -2,22 +2,15 @@
 
 ![Orbital dashboard — Moon · Solar System · Mars views](dashboard.gif)
 
-<table width="100%">
-<tr>
-<td width="50%" align="center">
+<p align="center">
   <img src="moon-mission.gif" width="100%" alt="Moon mission plan — Starship lunar sequence: liftoff, orbital refueling, trans-lunar injection, lunar landing" />
+  <br><sub>Mission plan: Moon</sub>
+</p>
 
-<sub>Mission plan: Moon</sub>
-
-</td>
-<td width="50%" align="center">
+<p align="center">
   <img src="mars-mission.gif" width="100%" alt="Mars mission plan — Earth→Mars transfer: ascent, refueling, trans-Mars injection, cruise, Mars orbit insertion" />
-
-<sub>Mission plan: Mars</sub>
-
-</td>
-</tr>
-</table>
+  <br><sub>Mission plan: Mars</sub>
+</p>
 
 > Physics-based orbital mechanics engine — 8 planets, real mission planning, and a live 3D visualization driven by the same data.
 
@@ -104,27 +97,28 @@ open solar_system.html        # macOS
 xdg-open solar_system.html   # Linux
 ```
 
-Or double-click `solar_system.html` in Finder. Requires internet (Three.js via CDN).
+Or double-click `solar_system.html` in Finder. No build step or server needed; requires internet (Three.js and textures via CDN).
 
-The animation uses the same JPL semi-major axes and Kepler velocities as the report engine — no separate dataset.
+The animation mirrors the engine's data: planet positions come from the same Standish J2000 elements as `astrodynamics/ephemeris.py` (matched to 1e-13 AU), and the Mars transfer is the Lambert solution in `mission_arc.js`.
 
 ### Three tabbed views
 
-One renderer, three views — each runs a live mission narrative driven by the speed slider:
+- **Solar System** `1` — all 8 planets at their real positions for today's date, on true Kepler ellipses with real axial tilts and the main asteroid belt. A sim clock runs the system forward. Click a planet or use the body picker to fly in and open its data sheet: the orbit at the sim date from the ephemeris (Sun and Earth distance, vis-viva speed, radio delay, a, e, i, perihelion/aphelion, sidereal and synodic period) and physical data from the NASA Planetary Fact Sheet.
+- **Moon** `2` — the Earth–Moon system with the ISS and a lunar landing site. Earth has a day/night terminator with city lights on the night side only. The ambient loop runs a full Starship lunar mission with live telemetry from a true-scale patched-conic model (mission time, altitude, speed, distance to the Moon, radio delay) and the governing equation for each step; **Mission Plan** steps through it: Super Heavy ascent with hot staging → parking orbit → tanker refueling → lead-angle trans-lunar injection (Δv 3.1 km/s) → translunar coast → braking flip and powered descent (Δv 2.7 km/s).
+- **Mars** `3` — an Earth → Moon → Mars campaign on the real 2026 launch window: ascent, LEO refueling, lunar staging and departure, trans-Mars injection, the 310-day heliocentric cruise, Mars orbit insertion and a depot rendezvous. The ambient loop flies lunar liftoff → TMI → cruise → entry, descent and landing on Mars, with live telemetry read off the Lambert arc (heliocentric speed, Sun/Earth/Mars distance, radio delay) and a hyperbolic approach into a modelled EDL profile.
 
-- **Moon** `1` — the Earth–Moon system with the ISS in low Earth orbit and a flagged Moon-base site. A four-phase **Starship lunar mission** loops continuously: LEO parking orbit → orbital refueling (a tanker docks via a glowing fuel link) → trans-lunar injection (Δv 3.08 km/s) → lunar arrival (Δv 0.83 km/s).
-- **Solar System** `2` — all 8 planets on their J2000.0 orbits. Click any planet — or use the body picker, top-right — to ease the camera in and dock a data sheet of its physical stats and a one-line blurb.
-- **Mars** `3` — a heliocentric Earth → Mars **Starship Hohmann transfer**. The craft rides the minimum-energy ellipse past the TMI / Cruise / MOI waypoints, while the side panel steps through each phase: Trans-Mars Injection (Δv ~2.95 km/s) → ~259-day coast → Mars Orbit Insertion (Δv ~2.65 km/s; total ~5.59 km/s).
-
-A live caption (bottom) names the current phase, in sync with the stepped side panel (right).
+In a mission plan, captions fire on the animation's own events (staging, hard capture, engine cutoff, touchdown). They are logged with mission-elapsed time next to a running Δv ledger, and the mission bar lets you jump to any phase.
 
 | Control | Action |
 |---|---|
 | Tabs | Switch view — click, keys `1`/`2`/`3`, or `←`/`→` |
-| Drag | Orbit camera |
-| Scroll | Zoom |
-| Right-drag | Pan |
-| Speed slider | 0× pause → 6× fast-forward |
+| Drag / right-drag | Orbit / pan camera |
+| Scroll or zoom slider | Zoom |
+| `Space` | Pause / resume |
+| Speed chips + slider | ½× – 6× |
+| `M` | Start the mission plan (Moon, Mars) |
+| `[` / `]` | Previous / next mission phase |
+| `?` | Shortcut sheet |
 
 </details>
 
@@ -172,7 +166,8 @@ astrodynamics/ (high-fidelity layer, numpy/scipy)
   forces.py         J2, drag, third-body perturbations
   integrators.py    scipy DOP853 adaptive propagation + conservation diagnostics
 
-solar_system.html   3D animation (Three.js, CDN)
+solar_system.html   3D dashboard entry point (Three.js, CDN)
+web/                dashboard scripts, views and glass styles
 tests/              139 tests across 9 modules
 ```
 

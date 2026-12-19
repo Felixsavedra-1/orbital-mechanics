@@ -12,8 +12,8 @@ const path = require('path');
 
 const VIEW_W = 1200;
 const VIEW_H = 502;             // hero viewport — identical layout/UI to dashboard.gif
-const OUT_W = 600;
-const OUT_H = 251;              // half the hero: two tiles fit its width exactly
+const OUT_W = 1200;
+const OUT_H = 502;              // full hero size: the README stacks all three GIFs
 const STEP_MS = 100;            // virtual time per GIF frame (10 fps playback)
 const MAX_FRAMES = 450;         // safety cap if the director never reports done
 const TAIL_FRAMES = 20;         // hold the "Sequence complete" state before looping
@@ -30,6 +30,7 @@ async function main() {
   // Virtual-clock harness, installed before any page script runs; overriding both
   // rAF and performance.now freezes the page entirely between __tick calls.
   await page.evaluateOnNewDocument(() => {
+    localStorage.setItem('orbit.hinted', '1');
     let vt = 0;
     const queue = [];
     window.requestAnimationFrame = cb => { queue.push(cb); return queue.length; };
@@ -96,7 +97,7 @@ async function main() {
     gif.start();
     for (const buf of frames) {
       const img = await Jimp.read(buf);
-      img.resize(OUT_W, OUT_H, Jimp.RESIZE_BICUBIC);   // 4x supersample -> 1x
+      img.resize(OUT_W, OUT_H, Jimp.RESIZE_BICUBIC);   // 2x supersample -> 1x
       gif.addFrame(img.bitmap.data);
     }
     gif.finish();

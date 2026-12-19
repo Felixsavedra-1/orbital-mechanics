@@ -19,6 +19,7 @@ async function main() {
   await page.setViewport({ width: WIDTH, height: HEIGHT, deviceScaleFactor: 2 });
 
   const htmlPath = path.resolve(__dirname, 'solar_system.html');
+  await page.evaluateOnNewDocument(() => localStorage.setItem('orbit.hinted', '1'));
   await page.goto(`file://${htmlPath}`);
   await new Promise(r => setTimeout(r, 2000));
 
