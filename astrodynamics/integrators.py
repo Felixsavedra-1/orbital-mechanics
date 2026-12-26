@@ -1,7 +1,4 @@
-"""Adaptive propagation of perturbed orbits: scipy DOP853 (8th-order Dormand-Prince)
-driven by an arbitrary ForceModel, plus energy/momentum conservation diagnostics
-whose drift under point-mass gravity bounds the numerical error.
-"""
+"""Adaptive DOP853 propagation with energy and momentum diagnostics."""
 
 from __future__ import annotations
 

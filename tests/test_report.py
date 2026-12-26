@@ -13,7 +13,6 @@ class TestReportContracts(unittest.TestCase):
         # concepts: 2
         # mars-base: 8
         # transfers: 2 transfers × 3 records (departure, arrival, total) = 6
-        # total: 38
         records = collect_records("all")
         sections = [record.section for record in records]
 
@@ -105,7 +104,7 @@ class TestReportContracts(unittest.TestCase):
 
 class TestFormatPeriod(unittest.TestCase):
     def test_minutes_branch(self):
-        value, unit = _format_period(0.5)  # 30 minutes
+        value, unit = _format_period(0.5)
         self.assertEqual(value, "30")
         self.assertEqual(unit, "minutes")
 
@@ -120,23 +119,20 @@ class TestFormatPeriod(unittest.TestCase):
         self.assertEqual(unit, "Earth days")
 
     def test_exactly_two_earth_years(self):
-        # 365.25 * 2 = 730.5 days — at the exact threshold, should display as years
-        value, unit = _format_period(730.5 * 24)  # 730.5 / 365.25 = 2.0 years exactly
+        value, unit = _format_period(730.5 * 24)
         self.assertEqual(value, "2.0")
         self.assertEqual(unit, "Earth years")
 
     def test_multi_year(self):
-        value, unit = _format_period(164.8 * 365.25 * 24)  # Neptune ~164.8 years
+        value, unit = _format_period(164.8 * 365.25 * 24)
         self.assertAlmostEqual(float(value), 164.8, delta=0.2)
         self.assertEqual(unit, "Earth years")
 
     def test_below_years_threshold_is_days(self):
-        # 730.4 days is just under the 2-year threshold (365.25 * 2 = 730.5)
         value, unit = _format_period(730.4 * 24)
         self.assertEqual(unit, "Earth days")
 
     def test_at_years_threshold_is_years(self):
-        # 731.0 days is just over the 2-year threshold
         value, unit = _format_period(731.0 * 24)
         self.assertEqual(unit, "Earth years")
 

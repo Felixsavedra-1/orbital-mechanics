@@ -1,7 +1,4 @@
-"""Perturbing accelerations: zonal gravity (J2..Jn), atmospheric drag, solar radiation
-pressure, and third-body. Each is a free function; `ForceModel` composes the enabled
-ones for the integrator. ECI frame, SI units; the zonal z-axis is the spin axis.
-"""
+"""Perturbing accelerations in the ECI frame, SI units."""
 
 from __future__ import annotations
 
@@ -45,15 +42,11 @@ def j2_acceleration(r: np.ndarray, mu: float, j2: float, r_eq: float) -> np.ndar
 
 
 def zonal_acceleration(r: np.ndarray, mu: float, r_eq: float, j: tuple[float, ...]) -> np.ndarray:
-    """Zonal-harmonic acceleration (gradient of the disturbing potential), ECI frame.
-
-    ``j`` lists unnormalized coefficients starting at J2. Legendre recurrence per
-    Vallado Sec. 8.6 / Montenbruck & Gill Sec. 3.2; j=(J2,) reproduces j2_acceleration.
-    """
+    """Zonal acceleration for unnormalized J2.. (Vallado Sec. 8.6; Montenbruck & Gill Sec. 3.2)."""
     r = np.asarray(r, dtype=float)
     x, y, z = r
     r_mag = float(np.linalg.norm(r))
-    s = z / r_mag  # sin(latitude)
+    s = z / r_mag
 
     n_max = len(j) + 1
     p = [0.0] * (n_max + 1)
@@ -103,11 +96,7 @@ def srp_acceleration(
     cr_area_over_mass: float,
     occulting_radius: float = EARTH_RADIUS,
 ) -> np.ndarray:
-    """Cannonball SRP with a cylindrical shadow (Vallado Sec. 8.6), ECI frame.
-
-    a = -P(1AU) * (Cr*A/m) * (AU/d_sun)^2 * u_sun; zero inside the umbra behind the
-    occulting body. ``cr_area_over_mass`` is Cr*A/m (m^2/kg).
-    """
+    """Cannonball SRP with a cylindrical shadow (Vallado Sec. 8.6); ``cr_area_over_mass`` in m^2/kg."""
     r_sat = np.asarray(r_sat, dtype=float)
     r_sun = np.asarray(r_sun, dtype=float)
     sat_to_sun = r_sun - r_sat
@@ -151,11 +140,7 @@ def third_body_acceleration(r: np.ndarray, r_third: np.ndarray, mu_third: float)
 
 @dataclass
 class ForceModel:
-    """Composable acceleration model; enable only the perturbations you need.
-
-    ``zonal`` (a tuple starting at J2) supersedes ``use_j2`` when set. SRP requires
-    ``sun_position(t) -> r_sun``; ``third_bodies`` is (mu, position_func(t)) pairs.
-    """
+    """Composable acceleration model; ``zonal`` (starting at J2) supersedes ``use_j2``."""
 
     mu: float = MU_EARTH
     use_j2: bool = False

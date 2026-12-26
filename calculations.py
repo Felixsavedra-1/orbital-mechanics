@@ -78,11 +78,7 @@ def calculate_hohmann_delta_v(
     central_mass_kg: float,
     gravitational_constant: float = G,
 ) -> tuple[float, float]:
-    """(departure, arrival) delta-v in km/s for a Hohmann transfer between circular orbits.
-
-    Positive for ascending transfers (r2 > r1); negative (deceleration burns) for
-    descending ones — take abs() for budget math.
-    """
+    """(departure, arrival) delta-v in km/s; negative when descending."""
     _validate_inputs(r1_m, central_mass_kg, gravitational_constant)
     require_positive_finite("r2_m", r2_m)
     a = (r1_m + r2_m) / 2.0

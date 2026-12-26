@@ -23,6 +23,7 @@
 </header>
 
 <section id="hud" class="glass card"></section>
+<aside id="telemetry" class="glass card" aria-label="Live telemetry"></aside>
 <div id="status" class="glass" role="status" aria-live="polite"></div>
 <aside id="info-panel" class="glass card"></aside>
 <aside id="body-nav" class="glass card"></aside>
@@ -45,6 +46,14 @@
   <input type="range" id="zoom" min="0" max="1" step="0.002" value="0.5" aria-label="Zoom">
   <button id="zoom-in" class="icon-btn small" aria-label="Zoom in">+</button>
   <span class="dock-sep"></span>
+  <span class="chips cams" role="group" aria-label="Camera">
+    <button class="chip" data-cam="director" title="Directed shots">Director</button>
+    <button class="chip" data-cam="chase" title="Follow from astern">Chase</button>
+    <button class="chip" data-cam="side" title="Broadside tracking">Side</button>
+    <button class="chip" data-cam="onboard" title="Hull camera looking aft">Onboard</button>
+    <button class="chip" data-cam="free" title="Hold your own framing">Free</button>
+  </span>
+  <span class="dock-sep cams"></span>
   <button id="help" class="icon-btn small" aria-label="Keyboard shortcuts">?</button>
 </div>
 
@@ -56,6 +65,10 @@
   <h4>Shortcuts</h4>
   <div class="row"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><span>Switch view</span></div>
   <div class="row"><kbd>Space</kbd><span>Pause / play</span></div>
+  <div class="row"><kbd>C</kbd><span>Next camera</span></div>
+  <div class="row"><kbd>Drag</kbd><span>Orbit</span></div>
+  <div class="row"><kbd>Right-drag</kbd><span>Shift framing</span></div>
+  <div class="row"><kbd>Double-click</kbd><span>Reset camera</span></div>
   <div class="row"><kbd>M</kbd><span>Start mission plan</span></div>
   <div class="row"><kbd>[</kbd><kbd>]</kbd><span>Previous / next phase</span></div>
   <div class="row"><kbd>Esc</kbd><span>Exit plan or close-up</span></div>
@@ -64,27 +77,33 @@
 <div id="label-layer"></div>
 <div id="veil"></div>
 
-<script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/shaders/GammaCorrectionShader.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/shaders/FXAAShader.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://unpkg.com/three@0.128.0/build/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
 <script src="mission_arc.js"></script>
+<script src="flight_profiles.js"></script>
+<script src="star_catalog.js"></script>
+<script src="web/shaders.js"></script>
 <script src="web/engine.js"></script>
+<script src="web/post.js"></script>
+<script src="web/sky.js"></script>
+<script src="web/atmosphere.js"></script>
 <script src="web/ephemeris.js"></script>
 <script src="web/telemetry.js"></script>
 <script src="web/bodies.js"></script>
-<script src="web/starship.js"></script>
+<script src="web/plume.js"></script>
+<script src="web/vehicles.js"></script>
+<script src="web/flight.js"></script>
+<script src="web/camera.js"></script>
+<script src="web/surface.js"></script>
 <script src="web/ui.js"></script>
-<script src="web/mission.js"></script>
+<script src="web/staging.js"></script>
+<script src="web/sequence.js"></script>
+<script src="web/export.js"></script>
+<script src="web/mission_ui.js"></script>
 <script src="web/views/view.js"></script>
 <script src="web/views/solar.js"></script>
+<script src="web/views/moon_telemetry.js"></script>
 <script src="web/views/moon.js"></script>
+<script src="web/views/mars_telemetry.js"></script>
 <script src="web/views/mars.js"></script>
 <script src="web/main.js"></script>
 <script src="web/brand.js"></script>

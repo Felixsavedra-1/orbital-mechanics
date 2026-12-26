@@ -1,7 +1,4 @@
-"""High-fidelity astrodynamics layer (numpy/scipy): full 6-element orbital state,
-real transfer design, and perturbed propagation. The stdlib root engine does not
-depend on this package.
-"""
+"""High-fidelity astrodynamics layer (numpy/scipy); the stdlib engine does not depend on it."""
 
 from astrodynamics.state import (
     OrbitalElements,

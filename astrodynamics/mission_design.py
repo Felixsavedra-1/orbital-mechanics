@@ -1,7 +1,4 @@
-"""Impulsive delta-v budget: parking-orbit injection and arrival capture burns from
-the porkchop v-infinity values (Curtis Ch. 8). Excludes finite-burn/gravity losses,
-ascent, mid-course corrections, and EDL. SI units; speeds in m/s unless noted.
-"""
+"""Impulsive injection and capture delta-v from v-infinity (Curtis Ch. 8), SI units."""
 
 from __future__ import annotations
 
@@ -44,8 +41,8 @@ def capture_delta_v(v_inf: float, mu: float, r_capture: float, e_capture: float 
 class DeltaVBudget:
     """Impulsive delta-v budget for one transfer opportunity (m/s)."""
 
-    injection_m_s: float   # parking orbit -> departure hyperbola
-    capture_m_s: float     # arrival hyperbola -> capture orbit
+    injection_m_s: float
+    capture_m_s: float
     total_m_s: float
 
 

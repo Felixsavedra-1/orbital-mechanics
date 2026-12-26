@@ -1,705 +1,375 @@
 'use strict';
 
-// Moon rate during a Mars plan: a live orbit, slow enough that the Lunar Staging approach
-// never chases a target sweeping >100° per phase. Keep ≤ ~0.35.
-const MARS_PLAN_MOON_RATE = 0.28;
-// Nose slew cap (rad/s): above any legitimate turn on the arc, low enough to hide estimator steps.
-const MARS_AIM_RATE = 2.5;
-const STAGE_S = 0.25;
-const CRAFT_S = 0.75;
-const MU_EARTH = 398600.4, MU_MARS = 42828.4, R_MARS = 3389.5, LUNAR_DIST = 384400;
-const MARS_AMB_CAMS = [
-  { back: 22, up: 7, tau: 0.8, cut: true, snap: true, dir: () => views.mars.sunward() },
-  { back: 7, up: 2.2, az: 1.15, tau: 1.1 },
-  { back: 9, up: 2.6, az: 1.3, tau: 0.9 },
-  { back: 24, up: 8, az: 1.4, tau: 1 },
-  { back: 10, up: 0, tau: 1.2, dir: () => views.mars.landView(0.45, 1, 0.15) },
-  { back: 5.5, up: 0, tau: 1.2, dir: () => views.mars.landView(1, 0.3, -0.2) },
-  { back: 4.2, up: 0, tau: 1.2, dir: () => views.mars.landView(0.9, 0.25, 0.45) },
-  { back: 5.5, up: 0, tau: 1.6, dir: () => views.mars.landView(0.6, 0.32, 0.75) },
-];
-const AMB = { pad: 2.2, lift: 3.2, cruise: 7, land: 8.5, surface: 2.2, fade: 0.9 };
-const AMB_DEPART = 3.5, AMB_CROSS = 3.5;
-// Landing beats, as fractions of AMB.land: approach, entry, flip, descent to touchdown at 1.
-const LAND_ENTRY = 0.3, LAND_FLIP = 0.6, LAND_BURN = 0.76;
-// One lunar orbit per loop, so the Moon is back on the departure corridor every liftoff.
-const MARS_AMB_MOON_RATE = 2 * Math.PI / Object.values(AMB).reduce((a, b) => a + b);
-const hermite = (p0, p1, m0, m1, x) => {
-  const x2 = x * x, x3 = x2 * x;
-  return (2 * x3 - 3 * x2 + 1) * p0 + (x3 - 2 * x2 + x) * m0 + (3 * x2 - 2 * x3) * p1 + (x3 - x2) * m1;
-};
-const _basis = new THREE.Matrix4();
-function basisQuat(y, z, out) {
-  _basis.makeBasis(_v2.crossVectors(y, z), y, z);
-  return out.setFromRotationMatrix(_basis);
-}
-const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const MARS_VIEW = { earthR: 5, moonR: 1.3, marsR: 3.5, sunR: 7, moonDist: 11, parkR: 5.55, ship: 0.03, moonRate: 0.02, parkRate: 0.085, orbitRate: 0.05 };
+const HOLD_LEN = 15.2;
+const MARS_SHELL = 8;
+const MARS_ORBIT_R = 3.89;
+const LANDING_HOUR = 0.9;   // rad past local noon
+const EDL = { deorbit: 7, entry: 9, landing: 27, hold: 3, window: 80 };   // screen seconds; window in profile seconds
 
-class MarsView extends View {
+class MarsView extends MissionView {
   constructor() {
-    super({ pos: new THREE.Vector3(0, 95, 205), target: new THREE.Vector3(), min: 40, max: 1500 });
+    super();
     const m = MISSION_ARC.meta, tof = Math.round(m.tof_days);
     this.hud = `<b>Earth → Mars</b><span>${m.departure.slice(0, 4)} window · ${tof} days</span>`;
-
     this.craftPts = MISSION_ARC.craft.map((p) => auVecToUnits(p));
     this.earthPts = MISSION_ARC.earth.map((p) => auVecToUnits(p));
     this.marsPts = MISSION_ARC.mars.map((p) => auVecToUnits(p));
-    this.E = this.earthPts[0].clone();
-    this.marsShellR = 8;
-    this.earthShellR = 7.5;
-    this._holdLen = 15.2;
-    const last = this.craftPts.length - 1;
-    let j = last;
-    for (let i = 1; i <= last; i++)
-      if (this.craftPts[i].distanceTo(this.earthPts[i]) > this._holdLen + 6) { j = i; break; }
-    this._joinProg = j / last;
-    // Depart along the bearing the transfer has when it clears Earth, so the climb-out is a straight line.
-    this._escDir = this.craftPts[j].clone().sub(this.earthPts[j]).normalize();
-
-    // Impulsive Δv from the solved v∞: TMI from lunar distance (riding the Moon's 1.02 km/s),
-    // and an all-propulsive capture into a 200 km Mars orbit.
-    const vMoon = Math.sqrt(MU_EARTH / LUNAR_DIST);
-    const tmiDv = Math.sqrt(m.v_inf_depart_km_s ** 2 + 2 * MU_EARTH / LUNAR_DIST) - vMoon;
-    const rLmo = R_MARS + 200;
-    const capDv = Math.sqrt(m.v_inf_arrive_km_s ** 2 + 2 * MU_MARS / rLmo) - Math.sqrt(MU_MARS / rLmo);
-    const cutP = invEaseInOut((this._joinProg - 0.02) / 0.9);
+    const last = this.last = this.craftPts.length - 1;
+    const clear = this.craftPts.findIndex((p, i) => i > 0 && p.distanceTo(this.earthPts[i]) > HOLD_LEN + 6);
+    this.join = clear / last;
+    this.escape = this.craftPts[clear].clone().sub(this.earthPts[clear]).normalize();
+    this.corridor = Math.atan2(-this.escape.z, this.escape.x);
+    this._buildDeparture();
 
     this.director = new MissionDirector(this);
+    this.model = marsFlightModel();
+    this.steps = marsSteps(this.model);
+    this.stepSources = 'Sources: Lambert solution from this repo’s solver, validated against JPL Horizons · NASA Mars Fact Sheet · entry and landing integrated in astrodynamics/powered_flight.py';
     this.planTitle = 'Earth → Moon → Mars';
     this.planSub = 'Crewed Mars campaign · Starship';
-    this.planDone = `Berthed at the Mars depot · arrived ${m.arrival}`;
-    this.planZoom = { min: 2, max: 600 };
-    this.planPhases = [
-      { title: 'Ascent to LEO', sub: 'Super Heavy ascent', dur: 4.5, cam: [6, 1.6, 1.15, 0.6],
-        burns: [[0, 1, 9.4]], dvLabel: 'Δv to orbit ≈ 9.4 km/s incl. losses',
+    this.planDone = `Starship on Mars · arrived ${m.arrival}`;
+    this.planTransfer = m;
+    this.reelOrder = [3, 4, 5, 8];
+    this.ascentPlay = Staging.playback(8);
+    this.landPlay = {};
+    this.heatPeak = {};
+    for (const name of ['marsDirect', 'marsOrbital']) {
+      const T = flight.duration(name), P = FLIGHT_PROFILES[name];
+      this.landPlay[name] = easedPlayback(T - EDL.window, T, EDL.landing, 1.6);
+      this.heatPeak[name] = Math.max(...P.q.map((q, i) => q * P.spd[i]));
+    }
+    this.planPhases = this._phases(m, tof);
+  }
+
+  _phases(m, tof) {
+    const F = this.model, atAscent = (label) => this.ascentPlay.inverse(flight.event('earthAscent', label)), sep = atAscent('Hot staging'), ascentDv = ascentDeltaV();
+    const total = EDL.deorbit + EDL.entry + EDL.landing + EDL.hold, globe = EDL.deorbit + EDL.entry, flipT = flight.event('marsOrbital', 'Flip & landing burn');
+    const flip = (globe + EDL.landing * this.landPlay.marsOrbital.inverse(flipT)) / total, down = (globe + EDL.landing) / total;
+    const date = (days) => fmtDate(jdFromDate(new Date(`${m.departure}T00:00:00Z`)) + days);
+    const day = (p) => Math.round(p * tof);
+    return [
+      { title: 'Ascent to LEO', sub: 'Super Heavy ascent', dur: 8, reel: { step: 0, cap: '' },
+        burns: [[0, 1, ascentDv]], dvLabel: `Δv to orbit ≈ ${ascentDv.toFixed(1)} km/s incl. losses`,
         detail: 'Super Heavy lifts the stack and hot-stages away; Starship finishes the climb to a low parking orbit — the staging point for everything that follows.',
-        cues: [[0.02, 'Liftoff', '33 Raptor engines at full thrust'], [SEP, 'Hot staging', 'Super Heavy boosts back to the pad'],
-               [0.97, 'Orbit insertion', '200 km parking orbit']] },
-      { title: 'Orbital Refueling', sub: 'Tanker rendezvous & transfer', dur: 5, cam: [5.5, 1.5, 1.75, 0.5],
-        dvLabel: '≈ 1,200 t propellant',
+        cues: [[0, 'Liftoff', '33 Raptor engines at full thrust'], [atAscent('Max-Q'), 'Max-Q', 'Peak aerodynamic pressure'], [sep, 'Hot staging', 'Super Heavy boosts back to the pad'], [0.98, 'Orbit insertion', '200 km parking orbit']],
+        shots: [{ az: 1.2, el: 0.12, dist: 30, fov: 40, drift: { az: -0.03 } }, { at: sep, az: 0.7, el: 0.18, dist: 17, drift: { az: 0.05, zoom: 0.03 }, cut: true }, { at: 0.72, az: 0.5, el: 0.45, dist: 15, tau: 1.6 }] },
+      { title: 'Orbital Refueling', sub: 'Tanker rendezvous & transfer', dur: 8, reel: { step: 0, cap: '' }, dvLabel: '≈ 1,200 t propellant',
         detail: 'Tankers top off Starship in low Earth orbit. In-orbit refilling is the keystone — it is what makes a fully fuelled departure possible at all.',
-        cues: [[0.05, 'Tanker rendezvous'], [DOCK, 'Hard capture'], [DOCK + 0.1, 'Propellant transfer']] },
-      { title: 'Lunar Staging', sub: 'Transit to the Moon', dur: 5, cam: [8, 1.8, 1.0, 0.75],
+        cues: [[0.05, 'Tanker rendezvous'], [DOCK, 'Hard capture'], [DOCK + 0.1, 'Propellant transfer']],
+        shots: [{ az: 0.95, el: 0.28, dist: 19, pan: [0, 0], drift: { az: 0.04, zoom: -0.03 }, tau: 1.6 }, { at: DOCK - 0.06, az: 2.1, el: 0.32, dist: 12, drift: { az: 0.05 }, cut: true }] },
+      { title: 'Lunar Staging', sub: 'Transit to the Moon', dur: 10, reel: { step: 0, cap: '' },
         burns: [[0, 0.24, 3.1], [0.7, 0.95, 2.7]], dvLabel: 'TLI 3.1 + landing 2.7 km/s',
         detail: 'Starship transits to the Moon and lands — proving crewed deep-space operations and consolidating propellant and crew before the interplanetary leg.',
-        cues: [[0.02, 'Trans-lunar injection'], [0.24, 'Engine cutoff', 'Coasting to the Moon'],
-               [0.7, 'Powered descent'], [0.95, 'Touchdown', 'Refuelling on the surface']] },
-      { title: 'Lunar Departure', sub: 'Lift off from the Moon', dur: 4, cam: [5, 1.5, 0.4, 0.6],
+        cues: [[0.02, 'Trans-lunar injection'], [0.24, 'Engine cutoff', 'Coasting to the Moon'], [0.7, 'Powered descent'], [0.95, 'Touchdown', 'Refuelling on the surface']],
+        shots: [{ az: 0.5, el: 0.2, dist: 16, drift: { zoom: 0.05 }, tau: 1.6 }, { at: 0.42, az: 0.45, el: 0.35, dist: 18, drift: { az: 0.05, zoom: -0.03 }, tau: 1.8 }] },
+      { title: 'Lunar Departure', sub: 'Lift off from the Moon', dur: 7, reel: { step: 0, cap: `<span class="accent">Lunar liftoff</span> · ${m.departure}` },
         burns: [[0, 1, 2.6]], dvLabel: 'Δv ≈ 2.6 km/s to escape',
         detail: 'Out of the Moon’s shallow gravity well — one sixth of Earth’s — Starship lifts off and aligns with the Trans-Mars Injection vector.',
-        cues: [[0.03, 'Lunar liftoff'], [0.7, 'Pitch-over', 'Aligning with the departure asymptote']] },
-      { title: 'Trans-Mars Injection', sub: 'Onto the transfer arc', dur: 4, cam: [5, 1.6, 0.3, 0.7],
-        burns: [[0, 1, tmiDv * 0.6]], dvLabel: `Δv ≈ ${tmiDv.toFixed(1)} km/s · v∞ ${m.v_inf_depart_km_s.toFixed(2)} km/s · C3 ${m.c3_km2_s2.toFixed(1)}`,
+        cues: [[0.05, 'Lunar liftoff'], [0.7, 'Pitch-over', 'Aligning with the departure asymptote']],
+        shots: [{ az: 0.9, el: 0.16, dist: 15, drift: { az: 0.04, zoom: 0.05 } }] },
+      { title: 'Trans-Mars Injection', sub: 'Onto the transfer arc', dur: 6, reel: { step: 0, cap: `Trans-Mars injection · <span class="accent">${m.departure}</span>` },
+        burns: [[0, 1, F.tmiDv * 0.6]], dvLabel: `Δv ≈ ${F.tmiDv.toFixed(1)} km/s · v∞ ${m.v_inf_depart_km_s.toFixed(2)} km/s · C3 ${m.c3_km2_s2.toFixed(1)}`,
         detail: 'The departure burn places Starship on the solved Lambert transfer — the actual heliocentric arc of the launch window, not an idealised ellipse.',
-        cues: [[0.03, 'TMI ignition', `Burning to v∞ ${m.v_inf_depart_km_s.toFixed(2)} km/s`]] },
-      { title: 'Heliocentric Cruise', sub: `${tof}-day ballistic coast`, dur: 9, cam: [26, 8, 1.4, 0.9],
-        burns: [[0, cutP, tmiDv * 0.4]],
+        cues: [[0.03, 'TMI ignition', `Burning to v∞ ${m.v_inf_depart_km_s.toFixed(2)} km/s`]],
+        shots: [{ az: 2.7, el: 0.16, dist: 14, drift: { az: -0.06, zoom: 0.04 }, tau: 2 }] },
+      { title: 'Heliocentric Cruise', sub: `${tof}-day ballistic coast`, dur: 14, reel: { step: 1, cap: (p) => { const d = day(this._cruiseProg(p)); return `Heliocentric cruise · <span class="accent">${date(d)}</span> · day ${d} of ${tof}`; } },
+        burns: [[0, 0.16, F.tmiDv * 0.4]],
         detail: `The minimum-energy solution of the launch window — the porkchop optimum. Starship is aimed not at where Mars is, but where Mars will be in ${tof} days; the transfer angle and Mars’s lead angle come from the real ephemeris.`,
-        cues: [[cutP, 'Engine cutoff', 'Ballistic from here to Mars'],
-               [invEaseInOut(0.48 / 0.9), `Day ${Math.round(tof / 2)} · halfway`, 'Falling around the Sun, engines off'],
-               [invEaseInOut(0.78 / 0.9), 'Mars approach', `Day ${Math.round(tof * 0.8)} · targeting the entry corridor`]] },
-      { title: 'Mars Orbit Insertion', sub: 'Arrival & capture', dur: 5, cam: [10, 3.4, 0.5, 0.7],
-        burns: [[0.2, 0.9, 0.6]], dvLabel: `Aerocapture + ~0.6 km/s trim (${capDv.toFixed(1)} km/s all-propulsive)`,
+        cues: [[0.16, 'Engine cutoff', 'Ballistic from here to Mars'], [invEaseInOut(0.48 / 0.9), `Day ${Math.round(tof / 2)} · halfway`, 'Falling around the Sun, engines off'],
+               [invEaseInOut(0.78 / 0.9), 'Mars approach', `Day ${Math.round(tof * 0.8)} · targeting the entry corridor`]],
+        shots: [{ az: 0.35, el: 0.16, dist: 14, drift: { zoom: 0.12 }, tau: 1.6 }, { at: 0.24, az: 1.5, el: 0.6, dist: 5500, drift: { az: 0.03, zoom: -0.03 }, tau: 2.6 }, { at: 0.84, az: 0.35, el: 0.14, dist: 17, drift: { zoom: -0.03 }, cut: true }] },
+      { title: 'Mars Orbit Insertion', sub: 'Arrival & capture', dur: 9, reel: { step: 2, cap: '' },
+        burns: [[0.33, 0.7, 0.6]], dvLabel: `Aerocapture + ~0.6 km/s trim (${F.capDv.toFixed(1)} km/s all-propulsive)`,
         detail: `Arriving at v∞ ${m.v_inf_arrive_km_s.toFixed(2)} km/s, Starship skims the thin Martian atmosphere to shed most of its speed, then trims into low orbit alongside the pre-positioned depot.`,
-        cues: [[0.08, 'Aerocapture pass', 'The atmosphere does most of the braking'], [0.25, 'Capture burn'],
-               [0.88, 'Captured', 'Low Mars orbit · depot in sight']] },
-      { title: 'Depot Rendezvous', sub: 'Refuelling above Mars', dur: 5, cam: [13, 3.8, 1.6, 0.55],
-        dvLabel: 'Station-keeping · propellant transfer',
+        cues: [[0.08, 'Aerocapture pass', 'The atmosphere does most of the braking'], [0.34, 'Capture burn'], [0.92, 'Captured', 'Low Mars orbit · depot in sight']],
+        shots: [{ az: 0.6, el: 0.34, dist: 17, drift: { az: 0.07 }, tau: 2 }] },
+      { title: 'Depot Rendezvous', sub: 'Refuelling above Mars', dur: 8, reel: { step: 2, cap: '' }, dvLabel: 'Station-keeping · propellant transfer',
         detail: 'Starship berths with the tanker depot in low Mars orbit and hooks up the transfer line — topping off ahead of the descent and the ride home.',
-        cues: [[0.05, 'Depot approach'], [DOCK, 'Berthed'], [DOCK + 0.08, 'Propellant transfer', 'Topping off for descent and the return trip']] },
+        cues: [[0.05, 'Depot approach'], [DOCK, 'Berthed'], [DOCK + 0.08, 'Propellant transfer', 'Topping off for the descent']],
+        shots: [{ az: 0.95, el: 0.28, dist: 19, pan: [0, 0], drift: { az: 0.05, zoom: -0.03 }, tau: 1.8 }, { at: DOCK - 0.06, az: 2.2, el: 0.32, dist: 12, drift: { az: 0.05 }, cut: true }] },
+      { title: 'Entry, Descent & Landing', sub: 'Belly-flop, flip & touchdown', dur: total, cut: globe / total,
+        reel: { step: 2, cap: (p) => p < EDL.deorbit / total ? `Mars approach · <span class="accent">${m.arrival}</span>` : p < globe / total ? '<span class="accent">Atmospheric entry</span> · heat shield forward'
+          : p < flip ? 'Belly-flop · <span class="accent">terminal glide</span>' : p < down ? '<span class="accent">Flip & landing burn</span>' : `Touchdown · <span class="accent">Starship on Mars</span> · ${m.arrival}` },
+        burns: [[0.03, 0.12, 0.1], [flip, down, F.landDv]], dvLabel: `Deorbit 0.1 + landing burn ${F.landDv.toFixed(2)} km/s`,
+        detail: 'A short burn drops Starship out of orbit. It enters belly-first and lets the thin CO₂ atmosphere shed over 97% of its energy, then flips tail-down and lands on its Raptors.',
+        cues: [[0.03, 'Deorbit burn'], [EDL.deorbit / total, 'Entry interface', '125 km · heat shield forward'], [globe / total, 'Terminal glide', 'Belly-first, bleeding off speed'],
+               [flip, 'Flip & landing burn', 'Three Raptors relight'], [down, 'Touchdown', 'Starship is on Mars']],
+        shots: [{ az: 0.7, el: 0.32, dist: 15, drift: { az: 0.06 }, tau: 1.8 }, { at: EDL.deorbit / total - 0.02, az: 1.15, el: 0.26, dist: 15, drift: { az: 0.04 }, tau: 1.8 },
+                { at: globe / total, az: 1.1, el: 0.06, dist: 15, drift: { az: 0.03 }, cut: true }, { at: flip + 0.13, az: 0.75, el: 0.0, dist: 20, fov: 34, drift: { az: 0.05 }, cut: true },
+                { at: down - 0.09, az: 1.8, el: -0.02, dist: 17, drift: { az: 0.03 }, tau: 2.4 }] },
     ];
-    this.amb = 0;
-    this.activeStep = -1;
   }
 
   build() {
-    this.root.add(new THREE.PointLight(0xfff4cc, 2.4, 6000, 1.0));
-    this.sunGroup = makeSun(8);
-    this.root.add(this.sunGroup);
-    this.labels.add(this.sunGroup, 'Sun', { offset: 16 });
-
-    this.root.add(makeOrbitLine(MISSION_ARC.earthOrbit.map((p) => auVecToUnits(p)), 0x2f6ab3, 0.5));
-    this.root.add(makeOrbitLine(MISSION_ARC.marsOrbit.map((p) => auVecToUnits(p)), 0xb5400a, 0.5));
-
-    this.earth = makeEarth(5, { clouds: false });
-    this.earth.position.copy(this.E);
-    this.root.add(this.earth);
-    this.labels.add(this.earth, 'Earth', { offset: 16 });
-
-    this.moonRMars = 1.3;
-    this.moon = makeMoon(this.moonRMars);
-    this.moon.position.x = 11;
+    const V = MARS_VIEW, root = this.root;
+    this.sunGroup = makeSun(V.sunR);
+    this.earth = makeEarth(V.earthR);
+    this.mars = makePlanet('Mars', V.marsR);
+    this.mars.rotation.z = 25.19 * DEG;
+    this.moon = makeMoon(V.moonR);
+    this.moon.position.x = V.moonDist;
+    this.moon.userData.surface.rotation.z = 0.9;   // keeps the map's pinched pole away from the landing site
     this.moonPivot = new THREE.Object3D();
-    this.moonPivot.position.copy(this.E);
     this.moonPivot.add(this.moon);
-    this.root.add(this.moonPivot);
-    this.labels.add(this.moon, 'Moon', { offset: 10, faint: true });
+    root.add(this.sunGroup, this.earth, this.mars, this.moonPivot);
+    root.add(makeOrbitLine(MISSION_ARC.earthOrbit.map((p) => auVecToUnits(p)), 0x2f6ab3, 0.45), makeOrbitLine(MISSION_ARC.marsOrbit.map((p) => auVecToUnits(p)), 0xb5400a, 0.45));
 
-    this.mars = makePlanet('Mars', 3.5);
-    this.mars.position.copy(this.marsPts[0]);
-    this.root.add(this.mars);
-    this.labels.add(this.mars, 'Mars', { offset: 14 });
-
-    const arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(this.craftPts),
-      new THREE.LineDashedMaterial({ color: 0x6fd3ff, dashSize: 3, gapSize: 2, transparent: true, opacity: 0.8 }));
+    const arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(this.craftPts), new THREE.LineDashedMaterial({ color: 0x6fd3ff, dashSize: 2, gapSize: 1.4, transparent: true, opacity: 0.7, depthWrite: false }));
     arc.computeLineDistances();
-    this.root.add(arc);
-    const last = this.craftPts.length - 1;
-    const pin = new THREE.SphereGeometry(0.6, 12, 12), pinMat = new THREE.MeshBasicMaterial({ color: 0x6fd3ff });
-    this.pins = [[0, 'TMI'], [last >> 1, 'Mid-cruise'], [last, 'MOI']].map(([i, name]) => {
+    const pin = new THREE.SphereGeometry(0.45, 16, 16), pinMat = new THREE.MeshBasicMaterial({ color: 0x6fd3ff });
+    this.chart = new THREE.Group();
+    this.chart.add(arc);
+    root.add(this.chart);
+    this.chartLabels = [[0, 'TMI'], [this.last >> 1, 'Mid-cruise'], [this.last, 'Arrival']].map(([i, name]) => {
       const dot = new THREE.Mesh(pin, pinMat);
       dot.position.copy(this.craftPts[i]);
-      this.root.add(dot);
-      return { dot, label: this.labels.add(dot, name, { offset: 8, faint: true }) };
+      this.chart.add(dot);
+      return this.labels.add(dot, name, { offset: 8, faint: true });
     });
-    this._showPins(false);
 
-    this.craft = makeStarship(CRAFT_S);
-    this.craft.position.copy(this.craftPts[0]);
+    this.craft = makeStarship(V.ship);
+    this.tanker = makeStarship(V.ship, { tanker: true });
     this.glow = makeEntryGlow();
     this.craft.add(this.glow);
-    this.tanker = makeStarship(STAGE_S, { tanker: true });
-    this.tanker.visible = false;
-    this.link = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1, 10),
-      new THREE.MeshBasicMaterial({ color: 0x7fd0ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.link.visible = false;
-    this.root.add(this.craft, this.tanker, this.link);
-    this.shipLabel = this.labels.add(this.craft, 'Starship', { offset: 12 });
-    this.labels.add(this.tanker, 'Tanker', { offset: 12, faint: true });
+    root.add(this.craft, this.tanker);
+    this.chartLabels.push(this.labels.add(this.craft, 'Starship', { offset: 12, priority: 2 }));
+    this.labels.add(this.sunGroup, 'Sun', { offset: 16 });
+    this.labels.add(this.earth, 'Earth', { offset: 16 });
+    this.labels.add(this.moon, 'Moon', { offset: 10, faint: true });
+    this.labels.add(this.mars, 'Mars', { offset: 14 });
+    this.reelLabels = [];
 
     this.kit = new Staging({
-      root: this.root, center: this.earth.position, surfaceR: 5, orbitR: 9, tilt: 0.4,
-      scale: STAGE_S, omega: 0.6, craft: this.craft, tanker: this.tanker, link: this.link,
+      root, center: this.earth.position, surfaceR: V.earthR, orbitR: V.parkR, tilt: 0.4, scale: V.ship, omega: V.parkRate, craft: this.craft, tanker: this.tanker,
     });
-
-    this._corridorA = Math.atan2(-this._escDir.z, this._escDir.x);
-    this._buildDepartPath();
-    this._measureArrival();
-    this._occ = [{ c: this.sunGroup.position, r: 8 }, { c: this.earth.position, r: 5 }, { c: this.mars.position, r: 3.5 }];
-    this._camOcc = [{ c: this.earth.position, r: 7 }, { c: this.mars.position, r: 5.5 }, { c: this.sunGroup.position, r: 14 }];
+    this.moonPos = new THREE.Vector3();
+    this._occ = [{ c: this.sunGroup.position, r: V.sunR, emits: true }, { c: this.earth.position, r: V.earthR }, { c: this.mars.position, r: V.marsR }, { c: this.moonPos, r: V.moonR }];
+    this._planArrival();
   }
   occluders() { return this._occ; }
-  camOccluders() { return this._camOcc; }
 
-  _marsStation(up, hover, side) {
-    const i = Math.floor((this.craftPts.length - 1) * 0.9);
-    up.copy(this.craftPts[i]).sub(this.marsPts[i]).normalize();
-    up.y += 0.55;
-    up.normalize();
-    hover.copy(this.mars.position).addScaledVector(up, this.marsShellR);
-    side.crossVectors(up, _YAXIS).normalize();
+  _buildDeparture() {
+    const rel = (p) => this._along(this.craftPts, p, new THREE.Vector3()).sub(this._along(this.earthPts, p, _v0)), j = this.join, d = 0.5 / this.last;
+    this.climb = { p0: this.escape.clone().multiplyScalar(HOLD_LEN), p1: rel(j), m1: rel(j + d).sub(rel(j - d)).multiplyScalar((j - 0.02) / (2 * d)) };
   }
-  _departHold(out) { return out.copy(this.earth.position).addScaledVector(this._escDir, this._holdLen); }
+  _along(pts, prog, out) {
+    const f = clamp01(prog) * this.last, i = Math.min(Math.floor(f), this.last - 1);
+    return out.copy(pts[i]).lerp(pts[i + 1], f - i);
+  }
+  _cruiseProg(p) { return 0.02 + easeInOut(p) * 0.9; }
 
-  // Departure display path: out from the corridor hold, from rest, to where the raw Lambert arc
-  // (inside Earth's exaggerated globe until then) clears it, matching its position and velocity there.
-  _buildDepartPath() {
-    const last = this.craftPts.length - 1;
-    const rel = (p) => {
-      const f = clamp01(p) * last, i = Math.min(Math.floor(f), last - 1), fr = f - i;
-      return this.craftPts[i].clone().lerp(this.craftPts[i + 1], fr).sub(_v0.copy(this.earthPts[i]).lerp(this.earthPts[i + 1], fr));
-    };
-    const j = this._joinProg, d = 0.5 / last;
-    this._dep = {
-      p0: this._escDir.clone().multiplyScalar(this._holdLen),
-      p1: rel(j),
-      m1: rel(j + d).sub(rel(j - d)).multiplyScalar((j - 0.02) / (2 * d)),
-    };
-  }
-  _departPoint(s, out) {
-    const { p0, p1, m1 } = this._dep, x = clamp01(s), x2 = x * x, x3 = x2 * x;
-    return out.copy(p0).multiplyScalar(2 * x3 - 3 * x2 + 1).addScaledVector(p1, 3 * x2 - 2 * x3).addScaledVector(m1, x3 - x2);
-  }
-
-  // Moon surface to the departure-corridor hold, nose swinging onto the escape asymptote.
-  _liftoff(p) {
-    const craft = this.craft, site = this.moonRMars + 1.55 * STAGE_S + 0.02;
-    const start = this.moon.getWorldPosition(_v0);
-    start.y += site;
-    const hold = this._departHold(_v5);
-    const ctrl = _v3.copy(start).lerp(hold, 0.5);
-    ctrl.y += 2.5;
-    const k = easeInOut(p);
-    qbezier(start, ctrl, hold, k, craft.position);
-    pointNose(craft, qbezier(start, ctrl, hold, k + 0.02, _v4).sub(craft.position).normalize());
-    if (k > 0.7) {
-      _qa.copy(craft.quaternion);
-      pointNose(craft, this._escDir);
-      craft.quaternion.slerp(_qa, 1 - smooth01((k - 0.7) / 0.3));
+  _cruisePoint(prog, out) {
+    const s = (prog - 0.02) / (this.join - 0.02);
+    if (s < 1) {
+      const { p0, p1, m1 } = this.climb, x = clamp01(s), x2 = x * x, x3 = x2 * x;
+      return this._along(this.earthPts, prog, out).addScaledVector(p0, 2 * x3 - 3 * x2 + 1).addScaledVector(p1, 3 * x2 - 2 * x3).addScaledVector(m1, x3 - x2);
     }
-    craft.quaternion.slerp(_IDENTITY_Q, 1 - smooth01(k / 0.35));
-    setBurn(craft.userData.plume, smooth01(p / 0.04), 1);
+    this._along(this.craftPts, prog, out);
+    const mars = this._along(this.marsPts, prog, _v6), rel = _v5.subVectors(out, mars), d = rel.length(), hold = smooth01((prog - 0.55) / 0.25);
+    const range = Math.pow(Math.pow(d, 6) + Math.pow(MARS_SHELL, 6), 1 / 6);
+    return out.addScaledVector(rel.divideScalar(Math.max(d, 1e-6)), (range - d) * hold);
   }
-  // Corridor hold out along the departure path onto the Lambert arc; returns departure-path progress.
-  _cruise(prog, dt, aim = true) {
-    const pinW = this._placeFlight(prog), craft = this.craft;
-    const s = (prog - 0.02) / (this._joinProg - 0.02);
-    if (s < 1) craft.position.copy(this.earth.position).add(this._departPoint(s, _v0));
-    craft.scale.setScalar(s < 1 ? STAGE_S + (CRAFT_S - STAGE_S) * smooth01(s) : CRAFT_S);
-    if (aim) this._aimCraft(dt, s < 1 ? 0 : pinW);
-    return s;
-  }
-
-  // Place every body for a heliocentric progress; returns the shell-pin weight (radial dir in _pinDir).
-  _placeFlight(prog) {
-    const last = this.craftPts.length - 1;
-    const f = clamp01(prog) * last, i = Math.min(Math.floor(f), last - 1), fr = f - i;
-    this.earth.position.copy(this.earthPts[i]).lerp(this.earthPts[i + 1], fr);
+  _placeBodies(prog) {
+    this._along(this.earthPts, prog, this.earth.position);
+    this._along(this.marsPts, prog, this.mars.position);
     this.moonPivot.position.copy(this.earth.position);
-    this.mars.position.copy(this.marsPts[i]).lerp(this.marsPts[i + 1], fr);
-    this.craft.position.copy(this.craftPts[i]).lerp(this.craftPts[i + 1], fr);
-    // The raw arc converges on both planets' centres (real ephemeris vs exaggerated globes),
-    // so pin the rendered craft to a standoff shell; the Mars pin waits for final approach.
-    const pin = (body, shellR, fa, fb, g = 1) => {
-      if (g <= 0) return 0;
-      const rel = _v6.copy(this.craft.position).sub(body);
-      let d = rel.length();
-      if (d >= 2 * shellR) return 0;
-      if (d < 1e-6) { rel.copy(fa).sub(fb); d = 0; }
-      rel.normalize();
-      if (d < shellR) this.craft.position.lerp(_v4.copy(body).addScaledVector(rel, shellR), g);
-      _v5.copy(rel);
-      return (1 - d / (2 * shellR)) * g;
-    };
-    const w = Math.max(
-      pin(this.earth.position, this.earthShellR, this.craftPts[1], this.earthPts[1]),
-      pin(this.mars.position, this.marsShellR, this.craftPts[last - 1], this.marsPts[last - 1], smooth01((f / last - 0.55) / 0.25)));
-    if (w > 0) (this._pinDir || (this._pinDir = new THREE.Vector3())).copy(_v5);
-    return w;
   }
 
-  // Nose follows the rendered frame-to-frame motion, optionally relative to a moving body (weight refW);
-  // callers null _aimPrev across teleports.
-  _aimCraft(dt, radialW, ref = null, refW = 0) {
-    const pos = this.craft.position;
-    const refPrev = this._aimRef || (this._aimRef = new THREE.Vector3());
-    if (!this._aimPrev) { this._aimPrev = pos.clone(); if (ref) refPrev.copy(ref); return; }
-    _v6.copy(pos).sub(this._aimPrev);
-    if (ref) { _v6.addScaledVector(_v2.copy(ref).sub(refPrev), -refW); refPrev.copy(ref); }
-    this._aimPrev.copy(pos);
-    if (_v6.lengthSq() < 1e-10) return;
-    _v6.normalize();
-    if (radialW > 0 && this._pinDir) _v6.lerp(this._pinDir, smooth01(radialW)).normalize();
-    if (dt > 0) {
-      const dir = this._aimDir || (this._aimDir = _v6.clone());
-      dir.lerp(_v6, 1 - Math.exp(-dt / 0.12)).normalize();
-      _v6.copy(dir);
-    }
-    _qa.copy(this.craft.quaternion);
-    this.craft.lookAt(_v2.copy(pos).add(_v6));
-    this.craft.rotateX(Math.PI / 2);
-    if (dt > 0) {
-      _qb.copy(this.craft.quaternion);
-      this.craft.quaternion.copy(_qa).rotateTowards(_qb, MARS_AIM_RATE * dt);
-    }
+  _planArrival() {
+    const at = (prog, out) => this._cruisePoint(prog, out).sub(this._along(this.marsPts, prog, _v4));
+    const p = this._cruiseProg(1), r0 = at(p, new THREE.Vector3()), r1 = at(p - 0.002, new THREE.Vector3());
+    const heading = r0.clone().sub(r1), sun = this._along(this.marsPts, 1, new THREE.Vector3()).negate().normalize();
+    const capture = new ApproachPath({ r0, v0: heading.clone().setLength(0.9), plane: heading, secs: 9, sweep: 0, rEnd: MARS_ORBIT_R, wEnd: MARS_VIEW.orbitRate });
+    const later = MARS_VIEW.orbitRate * 8 + 0.75 + this._entryArc('marsOrbital');
+    capture.ends.sweep = clampSweep(Math.atan2(sun.dot(capture.b), sun.dot(capture.a)) + LANDING_HOUR - later);
+    this.arrival = { capture, sun };
   }
+  _entryArc(name) { const { range } = FLIGHT_PROFILES[name]; return range[range.length - 1] / (PHYS.R_MARS * 1000); }
 
-  update(dt, speed) {
-    animateSun(this.sunGroup, dt, speed, clock.getElapsedTime());
-    this.earth.userData.surface.rotation.y -= 0.4 * speed * dt;
-    if (this.director.active || this.director.done) this.mars.rotation.y -= 0.4 * speed * dt;
-
-    if (this.director.active) return this.director.update(dt);
-    if (this.director.done) {
-      this.moonPivot.rotation.y += MARS_PLAN_MOON_RATE * Math.max(speed, 0.1) * dt;
-      return;
-    }
-    this._ambient(dt, speed);
+  prepare(seq) {
+    this.seq = seq;
+    this.moonA0 = this.corridor - MARS_VIEW.moonRate * seq.timeAt(4);
+    const a = this.moonA0 + MARS_VIEW.moonRate * seq.timeAt(2, 0.7);
+    this.parkA = this.kit.angleToward(Math.cos(a), -Math.sin(a)) - Math.PI;
+    this.profile = seq.order.includes(7) ? 'marsOrbital' : 'marsDirect';
+    this.descent = this._planEntry(this.profile);
   }
-
-  // Cruise screen time follows the rendered journey: the compressed scale keeps the craft beside
-  // Earth until `leave`, so the departure and the crossing each get their own share.
-  _ambProg(s) {
-    const n = 256, { leave, at } = this._arr;
-    if (!this._ambWarp) {
-      const a = AMB_DEPART / leave, b = AMB_CROSS / (at - leave);
-      const rho = (p) => a + (b - a) * smooth01((p - leave + 0.02) / 0.04);
-      const T = [0];
-      for (let i = 1; i <= n; i++) T.push(T[i - 1] + rho(((i - 0.5) / n) * at));
-      this._ambWarp = [];
-      for (let k = 0, j = 0; k <= n; k++) {
-        const target = (k / n) * T[n];
-        while (j < n - 1 && T[j + 1] < target) j++;
-        this._ambWarp.push((j + (target - T[j]) / (T[j + 1] - T[j])) / n);
-      }
-    }
-    const x = clamp01(s) * n, i = Math.min(Math.floor(x), n - 1), w = this._ambWarp;
-    return at * (w[i] + (w[i + 1] - w[i]) * (x - i));
-  }
-  // Cruise clock: eases in off the liftoff, eases out to the approach speed the landing picks up.
-  _cruiseS(u) {
-    const r = 0.1, e = 0.3, k = 0.4, V = 1 / (r / 2 + (1 - e - r) + (e * (1 + k)) / 2);
-    if (u < r) return (V * u * u) / (2 * r);
-    if (u < 1 - e) return V * (r / 2 + u - r);
-    const x = u - (1 - e);
-    return V * (r / 2 + 1 - e - r + x - ((1 - k) * x * x) / (2 * e));
-  }
-  _ambProgAt(tc) {
-    const liftEnd = AMB.pad + AMB.lift, cruiseEnd = liftEnd + AMB.cruise;
-    if (tc < liftEnd) return 0;
-    if (tc < cruiseEnd) return this._ambProg(this._cruiseS((tc - liftEnd) / AMB.cruise));
-    const L = this._land, u = Math.min((tc - cruiseEnd) / AMB.land, 1);
-    return L.at + (1 - L.at) * hermite(0, 1, L.d0, 0, u);
-  }
-  _marsSpin(tc) {
-    const t0 = AMB.pad + AMB.lift + AMB.cruise, D = 3, x = clamp01((tc - t0) / D);
-    return -0.08 * (tc < t0 ? tc : t0 + (D / 2) * (1 - (1 - x) ** 2));
-  }
-
-  // Landing frame, matched in position and velocity to the cruise handoff. The camera keeps world-up,
-  // so the site sits near Mars's top, tipped 29° sunward for afternoon light; Starship stands upright on screen.
-  _landSetup() {
-    const A = this._arr, cruiseEnd = AMB.pad + AMB.lift + AMB.cruise, R = 3.5;
-    this._land = { at: A.at, d0: 0 };
-    const rate = (this._ambProgAt(cruiseEnd) - this._ambProgAt(cruiseEnd - 0.01)) / 0.01;
-    this._cruise(A.at, 0, false);
-    const p0 = this.craft.position.clone().sub(this.mars.position);
-    this._cruise(A.at + 0.002, 0, false);
-    const vel = this.craft.position.clone().sub(this.mars.position).sub(p0).divideScalar(0.002);
-    const a = p0.clone().normalize(), vr = vel.dot(a);
-    const b0 = vel.addScaledVector(a, -vr), vt = b0.length();
-    if (vt < 1e-6) b0.crossVectors(a, _YAXIS);
-    b0.normalize();
-    const nrm = new THREE.Vector3().crossVectors(a, b0);
-    const sun = this.sunGroup.position.clone().sub(this.marsPts[this.marsPts.length - 1]).normalize();
-    const tilt = 0.5, site = _v0.set(sun.x, 0, sun.z).normalize().multiplyScalar(Math.sin(tilt)).addScaledVector(_YAXIS, Math.cos(tilt));
-    const Theta = Math.acos(Math.min(1, site.dot(a)));
-    const b = site.addScaledVector(a, -site.dot(a)).normalize();
-    const psi = Math.atan2(b.dot(nrm), b.dot(b0));
-    const L = AMB.land;
-    Object.assign(this._land, {
-      a, b0, nrm, psi, Theta, sun, r0: p0.length(), rF: R + 1.75, rTD: R + 1.55 * STAGE_S + 0.02,
-      m0: vr * rate * L, mF: -0.3 * L, th0: (vt * rate * L) / p0.length(), d0: (rate * L) / (1 - A.at),
-      fwd: new THREE.Vector3(), q0: null,
-    });
-    this._placeFlight(0);
-  }
-  // Mars-relative position at landing time u; the in-plane heading is left in L.fwd.
-  _landRel(u, out) {
-    const L = this._land, x = clamp01(u / LAND_FLIP);
-    const th = hermite(0, L.Theta, L.th0 * LAND_FLIP, 0, x), ps = L.psi * smooth01(x);
-    const b = _v1.copy(L.b0).multiplyScalar(Math.cos(ps)).addScaledVector(L.nrm, Math.sin(ps));
-    const r = u < LAND_FLIP ? hermite(L.r0, L.rF, L.m0 * LAND_FLIP, L.mF * LAND_FLIP, x)
-      : hermite(L.rF, L.rTD, L.mF * (1 - LAND_FLIP), 0, clamp01((u - LAND_FLIP) / (1 - LAND_FLIP)));
-    L.fwd.copy(L.a).multiplyScalar(-Math.sin(th)).addScaledVector(b, Math.cos(th));
-    return out.copy(L.a).multiplyScalar(Math.cos(th)).addScaledVector(b, Math.sin(th)).multiplyScalar(r);
-  }
-  // Entry belly-first (heat shield −Z toward Mars, nose pitched up), flip to vertical, powered descent.
-  _descend(u, dt) {
-    const L = this._land, craft = this.craft;
-    const r = this._landRel(u, _v3).length(), U = _v3.clone().divideScalar(r);
-    craft.position.copy(this.mars.position).add(_v3);
-    craft.scale.setScalar(CRAFT_S + (STAGE_S - CRAFT_S) * smooth01(u / LAND_ENTRY));
-    const F = L.fwd.addScaledVector(U, -L.fwd.dot(U)).normalize(), aoa = 0.2;
-    const Y = _v4.copy(F).multiplyScalar(Math.cos(aoa)).addScaledVector(U, Math.sin(aoa));
-    const Z = _v5.copy(U).multiplyScalar(Math.cos(aoa)).addScaledVector(F, -Math.sin(aoa));
-    basisQuat(Y, Z, _qa);
-    basisQuat(U, _v5.copy(F).negate(), _qb);
-    _qa.slerp(_qb, easeInOut(window01(u, LAND_FLIP, LAND_BURN)));
-    if (!L.q0) L.q0 = craft.quaternion.clone();
-    _qb.copy(L.q0).slerp(_qa, smooth01(u / LAND_ENTRY));
-    if (dt > 0) craft.quaternion.rotateTowards(_qb, 3 * dt);
-    else craft.quaternion.copy(_qb);
-    setBurn(craft.userData.plume, smooth01((u - LAND_FLIP - 0.04) / 0.05) * (1 - smooth01((u - 0.96) / 0.04)), 1);
-    setGlow(this.glow, smooth01((2.2 - r / 3.5) / 0.45) * (1 - smooth01((u - LAND_FLIP + 0.1) / 0.08)));
-  }
-  landView(side, up, fwd) {
-    const L = this._land, U = _v5.copy(this.craft.position).sub(this.mars.position).normalize();
-    const S = _v4.crossVectors(L.fwd, U).normalize();
-    if (S.dot(L.sun) < 0) S.negate();
-    return S.multiplyScalar(side).addScaledVector(U, up).addScaledVector(L.fwd, fwd);
-  }
-
-  _ambient(dt, speed) {
-    const padEnd = AMB.pad, liftEnd = padEnd + AMB.lift, cruiseEnd = liftEnd + AMB.cruise;
-    const landEnd = cruiseEnd + AMB.land, surfEnd = landEnd + AMB.surface, cycle = surfEnd + AMB.fade;
-    if (!this._land) this._landSetup();
-    const prev = this.amb;
-    this.amb = (this.amb + speed * dt) % cycle;
-    if (this.amb < prev) { this._aimPrev = this._aimDir = null; this._land.q0 = null; }
-    const tc = this.amb, m = MISSION_ARC.meta, craft = this.craft, plume = craft.userData.plume;
-    const prog = this._ambProgAt(tc);
-    this.moonPivot.rotation.y = this._corridorA + MARS_AMB_MOON_RATE * (tc - liftEnd);
-    this.mars.rotation.y = this._marsSpin(tc);
-
-    let burn = 0, u = -1;
-    if (tc < liftEnd) {
-      this._placeFlight(0);
-      craft.scale.setScalar(STAGE_S);
-      this._liftoff(clamp01((tc - padEnd) / AMB.lift));
-      this._aimPrev = this._aimDir = null;
-      this._land.q0 = null;
-      burn = 1;
-    } else if (tc < cruiseEnd) {
-      const A = this._arr, s = this._cruise(prog, dt, false);
-      (this._pinDir || (this._pinDir = new THREE.Vector3())).copy(this._escDir);
-      this._aimCraft(dt, 1 - smooth01(s / 0.7), this.earth.position, 1 - smooth01((prog - A.leave) / (A.at - A.leave)));
-      burn = s < 1 ? 1 - smooth01((s - 0.3) / 0.25) : 0;
-      this._tmiK = smooth01(s / 0.55);
-      setBurn(plume, burn, 1);
+  _planEntry(name) {
+    const R = MARS_VIEW.marsR, P = FLIGHT_PROFILES[name], capture = this.arrival.capture, { up, fwd } = this;
+    const rate = (flight.duration(name) - EDL.window) / EDL.entry, km = R / (PHYS.R_MARS * 1000);
+    const wEnd = (P.spd[0] * Math.cos(P.fpa[0] * DEG) / (PHYS.R_MARS * 1000)) * rate, rEnd = R + P.alt[0] * km, rEndRate = P.spd[0] * Math.sin(P.fpa[0] * DEG) * km * rate;
+    let path;
+    if (name === 'marsOrbital') {
+      capture.basis(capture.ends.sweep + MARS_VIEW.orbitRate * this.planPhases[7].dur, up, fwd);
+      path = new ApproachPath({ r0: up.clone().multiplyScalar(MARS_ORBIT_R), v0: fwd.clone().multiplyScalar(MARS_VIEW.orbitRate * MARS_ORBIT_R), secs: EDL.deorbit, sweep: 0.75, rEnd, rEndRate, wEnd });
     } else {
-      u = Math.min((tc - cruiseEnd) / AMB.land, 1);
-      this._placeFlight(prog);
-      this._descend(u, dt);
+      const site = Math.atan2(this.arrival.sun.dot(capture.b), this.arrival.sun.dot(capture.a)) + LANDING_HOUR;
+      capture.basis(site - this._entryArc(name) - 0.8, up, fwd);
+      path = new ApproachPath({ r0: up.clone().multiplyScalar(R * 2.3), v0: fwd.clone().multiplyScalar(0.7).addScaledVector(up, -0.7), secs: EDL.deorbit, sweep: 0.8, rEnd, rEndRate, wEnd });
     }
-    if (u < 0) setGlow(this.glow, 0);
-    veil.set(tc < 0.9 ? 1 - smooth01(tc / 0.9) : smooth01((tc - surfEnd) / AMB.fade));
-
-    const step = u >= 0 ? 2 : burn > 0.05 ? 0 : 1;
-    this.ambCam = MARS_AMB_CAMS[tc < padEnd ? 0 : tc < liftEnd ? 1 : u < 0 ? step + 2
-      : u < LAND_ENTRY ? 4 : u < LAND_FLIP ? 5 : u < 0.88 ? 6 : 7];
-    const F = this.flight || (this.flight = this._flightModel());
-    const met = this._met(tc, u, prog, F), day = Math.floor(Math.max(0, met) / 86400);
-    const date = fmtDate(jdFromDate(new Date(m.departure + 'T00:00:00Z')) + day);
-    const stage = u < 0 ? ['Trans-Mars injection', 'Heliocentric cruise'][step]
-      : u < LAND_ENTRY ? 'Mars approach' : u < LAND_FLIP ? 'Atmospheric entry' : u < LAND_BURN ? 'Belly-flop & flip' : 'Landing burn';
-    caption.set(tc >= landEnd ? `Touchdown · <span class="accent">Starship on Mars</span> · ${date}`
-      : tc < padEnd ? 'On the Moon · <span class="accent">refuelled for Mars</span>'
-      : tc < liftEnd ? `<span class="accent">Lunar liftoff</span> · ${date}`
-      : `${stage} · <span class="accent">${date}</span> · day ${day} of ${Math.round(m.tof_days)}`);
-    const fill = () => this._telemetry(tc, u, met, F);
-    if (step !== this.activeStep) {
-      this.activeStep = step;
-      const f2 = (x) => x.toFixed(2), tof = Math.round(m.tof_days);
-      panel.set(stepsPanel('Earth → Moon → Mars', `Starship · real ${m.departure.slice(0, 4)} Lambert solution`, [
-        ['Departure', 'Lunar liftoff & Trans-Mars Injection', 'Refuelled at the Moon, Starship lifts off and burns onto the transfer arc.',
-          `TMI Δv ${f2(F.tmiDv)} km/s · v∞ ${f2(m.v_inf_depart_km_s)} km/s`,
-          `C3 = v∞² = ${m.c3_km2_s2.toFixed(2)} km²/s²<br>Δv = √(v∞² + 2μ⊕/r) − v☾ = ${f2(F.vDep)} − ${f2(F.vMoon)} = ${f2(F.tmiDv)} km/s; from low Earth orbit it would take ${f2(F.leoDv)} km/s.`],
-        ['Cruise', `${tof}-day coast`, 'Ballistic Lambert arc around the Sun. Engines off the whole way.', '',
-          `Lambert’s problem: r₁ (Earth, ${m.departure}), r₂ (Mars, ${m.arrival}) and Δt = ${tof} d fix a single conic. An ideal Hohmann transfer would take ${Math.round(F.hohDays)} d.`],
-        ['Landing', 'Entry, descent & landing', 'The thin CO₂ atmosphere sheds most of the arrival speed; a flip and landing burn set Starship down.',
-          `v∞ ${f2(m.v_inf_arrive_km_s)} km/s · entry ${f2(F.vEI)} km/s`,
-          `v<sub>entry</sub> = √(v∞² + 2μ♂/r) = √(${f2(m.v_inf_arrive_km_s)}² + 2·42,828/${fmtNum(F.rEI)}) = ${f2(F.vEI)} km/s at 125 km`],
-      ], step, {
-        telem: [[['met', 'Mission time'], ['alt', 'Altitude · lunar'], ['spd', 'Speed · Moon-relative'], ['delay', 'Radio delay']],
-          [['met', 'Mission time'], ['spd', 'Speed · heliocentric'], ['sun', 'Sun distance'], ['earth', 'Earth distance'], ['mars', 'Mars distance'], ['delay', 'Radio delay']],
-          [['met', 'Mission time'], ['alt', 'Altitude · Mars'], ['spd', 'Speed · Mars-relative'], ['delay', 'Radio delay']]][step],
-        src: 'Sources: Lambert solution from this repo’s solver, validated against JPL Horizons · NASA Mars Fact Sheet · ascent and EDL profiles are models',
-      }));
-      live.fill(panelEl, fill, true);
-    } else live.fill(panelEl, fill);
+    return { path, rate, km };
   }
 
-  // True-scale flight: lunar-distance TMI, the solved Lambert arc, a hyperbola from Mars's sphere of
-  // influence to the 125 km entry interface, then ~7 minutes of EDL.
-  _flightModel() {
-    const P = PHYS, m = MISSION_ARC.meta, tof = m.tof_days * 86400, vA = m.v_inf_arrive_km_s, vD = m.v_inf_depart_km_s;
-    const rEI = P.R_MARS + 125, rp = P.R_MARS + 30, rLEO = P.R_EARTH + 200;
-    const tHyp = (r) => hyperTime(P.MU_MARS, rp, vA, r);
-    const F = {
-      tof, rEI, tHyp, edl: 420, ascent: 600, burn: 600, tApp: tHyp(P.SOI_MARS) - tHyp(rEI),
-      vMoon: circV(P.MU_EARTH, P.MOON_DIST), vDep: hypV(P.MU_EARTH, P.MOON_DIST, vD),
-      leoDv: hypV(P.MU_EARTH, rLEO, vD) - circV(P.MU_EARTH, rLEO),
-      vEI: hypV(P.MU_MARS, rEI, vA), vLLO: circV(P.MU_MOON, P.R_MOON + 100),
-      hohDays: hohmann(P.MU_SUN, P.AU, 1.523679 * P.AU).tof / 86400,
-    };
-    F.tmiDv = F.vDep - F.vMoon;
-    F.tSOI = tof - F.tApp - F.edl;
-    const A = MISSION_ARC, n = A.craft.length, dtS = tof / (n - 1);
-    F.vel = A.craft.map((_, i) => {
-      const a = A.craft[Math.max(i - 1, 0)], b = A.craft[Math.min(i + 1, n - 1)], k = P.AU / (dtS * (Math.min(i + 1, n - 1) - Math.max(i - 1, 0)));
-      return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * k;
-    });
-    F.at = (key, tau) => {
-      const f = clamp01(tau / tof) * (n - 1), i = Math.min(Math.floor(f), n - 2), w = f - i;
-      const p = (arr) => arr[i].map((x, j) => x + (arr[i + 1][j] - x) * w);
-      return key === 'vel' ? F.vel[i] + (F.vel[i + 1] - F.vel[i]) * w : p(A[key]);
-    };
-    return F;
-  }
-  // Mission elapsed time in seconds from TMI (negative during the lunar ascent).
-  _met(tc, u, prog, F) {
-    const liftEnd = AMB.pad + AMB.lift;
-    if (tc < AMB.pad) return -F.ascent;
-    if (tc < liftEnd) return -F.ascent * (1 - (tc - AMB.pad) / AMB.lift);
-    if (u < 0) {
-      const pB = 0.02 + 0.55 * (this._joinProg - 0.02);
-      return prog < pB ? F.burn * (prog / pB) : F.burn + ((prog - pB) / (this._arr.at - pB)) * (F.tSOI - F.burn);
-    }
-    if (u < LAND_ENTRY) return F.tSOI + F.tApp - (F.tHyp(this._approachR(u)) - F.tHyp(F.rEI));
-    const e = u < LAND_FLIP ? 300 * window01(u, LAND_ENTRY, LAND_FLIP)
-      : u < LAND_BURN ? 300 + 60 * window01(u, LAND_FLIP, LAND_BURN) : 360 + 60 * window01(u, LAND_BURN, 1);
-    return F.tSOI + F.tApp + e;
-  }
-  _approachR(u) {
-    const x = smooth01(u / LAND_ENTRY);
-    return Math.exp(Math.log(PHYS.SOI_MARS) + (Math.log(this.flight.rEI) - Math.log(PHYS.SOI_MARS)) * x);
-  }
-  _telemetry(tc, u, met, F) {
-    const P = PHYS, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * P.AU;
-    const tau = Math.min(Math.max(met, 0), F.tof), craft = F.at('craft', tau), earth = F.at('earth', tau);
-    const dEarth = Math.hypot(dist(craft, earth), P.MOON_DIST), out = { met: tc < AMB.pad ? 'Pre-launch' : fmtMET(met), delay: fmtDelay(dEarth / P.C) };
-    if (tc < AMB.pad + AMB.lift) {
-      const k = tc < AMB.pad ? 0 : smooth01((tc - AMB.pad) / AMB.lift);
-      return Object.assign(out, { 'alt:l': 'Altitude · lunar', alt: fmtKm(100 * k), 'spd:l': 'Speed · Moon-relative', spd: fmtKms(F.vLLO * k),
-        delay: fmtDelay(P.MOON_DIST / P.C), note: k > 0 ? 'Lunar ascent · model profile' : 'On the lunar surface · fully refuelled' });
-    }
-    if (u < 0 && this.activeStep === 0) {
-      return Object.assign(out, { 'alt:l': 'Earth distance', alt: fmtKm(P.MOON_DIST), 'spd:l': 'Speed · Earth-relative',
-        spd: fmtKms(F.vMoon + (F.vDep - F.vMoon) * (this._tmiK ?? 0)), delay: fmtDelay(P.MOON_DIST / P.C), note: 'Trans-Mars injection from lunar distance' });
-    }
-    if (u < 0) {
-      return Object.assign(out, { spd: fmtKms(F.at('vel', tau)), sun: `${(Math.hypot(...craft)).toFixed(3)} AU`,
-        earth: fmtKm(dEarth), mars: fmtKm(dist(craft, F.at('mars', tau))), note: 'On the solved Lambert arc · heliocentric J2000' });
-    }
-    if (u < LAND_ENTRY) {
-      const r = this._approachR(u);
-      return Object.assign(out, { alt: fmtKm(r - P.R_MARS), spd: fmtKms(hypV(P.MU_MARS, r, MISSION_ARC.meta.v_inf_arrive_km_s)),
-        note: 'Hyperbolic approach inside Mars’s sphere of influence' });
-    }
-    const x = window01(u, LAND_ENTRY, LAND_FLIP), y = window01(u, LAND_FLIP, LAND_BURN), z = window01(u, LAND_BURN, 1);
-    const alt = u < LAND_FLIP ? 10 + 115 * (1 - smooth01(x)) : u < LAND_BURN ? 10 - 8.5 * smooth01(y) : 1.5 * (1 - smooth01(z));
-    const spd = u < LAND_FLIP ? 0.45 + (F.vEI - 0.45) * (1 - smooth01(x)) : u < LAND_BURN ? 0.45 - 0.2 * smooth01(y) : 0.25 * (1 - z) ** 1.5;
-    return Object.assign(out, { alt: fmtKm(alt), spd: fmtKms(spd),
-      note: u >= 1 ? 'Touchdown · Starship on Mars' : u < LAND_FLIP ? 'Aerobraking, belly-first · EDL model' : u < LAND_BURN ? 'Flip to vertical · EDL model' : 'Landing burn · EDL model' });
+  animate(dt, speed) {
+    animateSun(this.sunGroup, dt, speed);
+    this.earth.userData.spin(0.004 * speed * dt);
+    this.earth.userData.driftClouds(0.0006 * speed * dt);
+    const wide = rig.logD > Math.log(250) && !this.site;
+    this.chart.visible = wide;
+    for (const l of this.chartLabels) l.hidden = !wide;
   }
 
-  onPlanStart() {
-    const d = this.director, tStage = d.timeAt(2);
-    this._from = { earth: this.earth.position.clone(), mars: this.mars.position.clone(), moon: this.moonPivot.rotation.y };
-    this._moonRate = MARS_PLAN_MOON_RATE;
-    // Seeded so the Moon crosses the departure corridor exactly as Lunar Departure ends.
-    this._moonA0 = this._corridorA - this._moonRate * d.timeAt(4);
-    this._moonOff = wrapPi(this._from.moon - this._moonA0);
-    const a = this._moonA0 + this._moonRate * d.timeAt(2, 0.5);
-    this.tOrbit = d.timeAt(1);
-    this.aPark = this.kit.angleToward(Math.cos(a), -Math.sin(a)) - this.kit.omega * (tStage - this.tOrbit);
-    this.craft.scale.setScalar(STAGE_S);
-    this.tanker.scale.setScalar(STAGE_S);
-    this._aimPrev = this._aimDir = null;
-    this.shipLabel.hidden = true;
-    setOpacity(this.craft, 1);
-    setOpacity(this.tanker, 1);
-    setGlow(this.glow, 0);
-    veil.set(0);
-    this._showPins(true);
-  }
-  onSeek() { this._aimPrev = this._aimDir = null; }
-  onPlanStop() {
-    this.craft.scale.setScalar(CRAFT_S);
-    this._aimPrev = this._aimDir = null;
-    this.kit.hide();
-    this.tanker.visible = false;
-    this.link.visible = false;
-    this.shipLabel.hidden = false;
-    this._showPins(false);
-    this.activeStep = -1;
-    manager.stopFollow();
-    this.restartAmbient(0);
-    manager.snap = true;
-  }
-  _showPins(on) {
-    for (const { dot, label } of this.pins) { dot.visible = on; label.hidden = !on; }
-  }
-  orbitAngle(time) { return this.aPark + this.kit.omega * (time - this.tOrbit); }
+  runPhase(idx, p, dt) {
+    const ph = this.planPhases[idx], time = this.seq.timeAt(idx, p), s = p * ph.dur, { craft, kit } = this, { throttle } = craft.userData, globe = EDL.deorbit + EDL.entry;
+    this.rattle = 0;
+    this.stacked = false;
+    if (idx === 8 && s >= globe) return this.land('mars', this.profile, this.landPlay[this.profile], EDL.landing, s - globe);
 
-  runPhase(idx, p, dt = 0) {
-    const d = this.director, time = d.timeAt(idx, p), craft = this.craft, plume = craft.userData.plume, kit = this.kit;
+    this.leaveSite();
     kit.hide();
-    this.tanker.visible = false;
-    setBurn(plume, 0, 1);
-    const settle = smooth01(time / d.timeAt(2));
-    this.moonPivot.rotation.y = this._moonA0 + this._moonRate * time + this._moonOff * (1 - settle);
+    throttle(0);
+    setGlow(this.glow, 0);
+    craft.userData.fold(0);
+    craft.userData.deployLegs(0);
+    this._placeBodies(idx < 4 ? 0 : idx === 4 ? easeInOut(p) * 0.02 : idx === 5 ? this._cruiseProg(p) : this._cruiseProg(1));
+    this.moonPivot.rotation.y = this.moonA0 + MARS_VIEW.moonRate * time;
+    this.moonPivot.updateMatrixWorld(true);
+    this.moon.getWorldPosition(this.moonPos);
 
-    if (idx <= 3) {
-      craft.scale.setScalar(STAGE_S);
-      this.earth.position.copy(this._from.earth).lerp(this.E, settle);
-      this.mars.position.copy(this._from.mars).lerp(this.marsPts[0], settle);
-      this.moonPivot.position.copy(this.earth.position);
-      const site = this.moonRMars + 1.55 * STAGE_S + 0.02;
-
-      if (idx === 0) kit.ascent(p, this.orbitAngle(this.tOrbit) - ASC_SWEEP, d.phases[0].dur);
-      else if (idx === 1) {
-        this.tanker.scale.setScalar(STAGE_S);
-        kit.dock(p, this.orbitAngle(time));
-      } else if (idx === 2) {
-        const depart = kit.point(this.orbitAngle(d.timeAt(2)), _v0);
-        const moon = this.moon.getWorldPosition(_v1);
-        const ctrl = _v2.copy(depart).add(moon).multiplyScalar(0.5);
-        ctrl.y += 9;
-        if (p < 0.7) {
-          const b = (p / 0.7) * 0.72;
-          qbezier(depart, ctrl, moon, b, craft.position);
-          pointNose(craft, qbezier(depart, ctrl, moon, Math.min(b + 0.02, 1), _v3).sub(craft.position).normalize());
-          setBurn(plume, 1 - smooth01(window01(p, 0.2, 0.24)), 1);
-          (this._descentQ || (this._descentQ = new THREE.Quaternion())).copy(craft.quaternion);
-          (this._descentFrom || (this._descentFrom = new THREE.Vector3())).copy(craft.position).sub(moon);
-        } else {
-          const k = easeInOut(window01(p, 0.7, 0.95));
-          const from = _v0.copy(moon).add(this._descentFrom || _v2.set(0, this.moonRMars + 7, 0));
-          craft.position.copy(from).lerp(_v3.copy(moon).add(_v4.set(0, site, 0)), k);
-          craft.quaternion.copy(this._descentQ || _IDENTITY_Q).slerp(_IDENTITY_Q, smooth01(window01(p, 0.7, 0.95)));
-          setBurn(plume, 1 - smooth01(window01(p, 0.85, 0.95)), 1);
-        }
-      } else this._liftoff(p);
-      this.progress = 0;
-      return;
-    }
-
-    craft.scale.setScalar(CRAFT_S);
-    if (idx === 4) {
-      this._placeFlight(easeInOut(p) * 0.02);
-      craft.position.copy(this._departHold(_v1));
-      pointNose(craft, this._escDir);
-      craft.scale.setScalar(STAGE_S);
-      setBurn(plume, 1, 1);
+    if (idx <= 1) {
+      const a = this.parkA + MARS_VIEW.parkRate * (time - this.seq.timeAt(2));
+      if (idx === 0) {
+        kit.ascent(this.ascentPlay.at(p), this.parkA + MARS_VIEW.parkRate * (this.seq.timeAt(1) - this.seq.timeAt(2)));
+        this.stacked = kit.sample.t < kit.sepT;
+        this.rattle = kit.sample.thr * (1 - 0.8 * smooth01(kit.sample.alt / 60000));
+      } else kit.dock(p, a);
+      this.up.copy(kit.up);
+      this.fwd.copy(kit.fwd);
+    } else if (idx === 2) this._toMoon(p);
+    else if (idx === 3) this._liftoff(p);
+    else if (idx === 4) {
+      craft.position.copy(this.earth.position).addScaledVector(this.escape, HOLD_LEN);
+      this._fly(this.escape);
+      throttle(smooth01(p / 0.06), 1);
+      this.rattle = 0.35;
     } else if (idx === 5) {
-      // Eased so the TMI/MOI handoffs are velocity-continuous.
-      const s = this._cruise(0.02 + easeInOut(p) * 0.9, dt);
-      if (s < 1) setBurn(plume, 1 - smooth01((s - 0.85) / 0.15), 1);
-    } else if (idx === 6) {
-      const pinW = this._placeFlight(0.92 + easeInOut(p) * 0.08);
-      this._marsStation(_v3, _v1, _v4);
-      const w = smooth01((p - 0.3) / 0.55);
-      craft.position.lerp(_v1, w);
-      this._aimCraft(dt, pinW);
-      if (w <= 0) (this._moiQ || (this._moiQ = new THREE.Quaternion())).copy(craft.quaternion);
-      else {
-        pointNose(craft, _v3);
-        craft.quaternion.slerp(this._moiQ || _IDENTITY_Q, 1 - smooth01((p - 0.3) / 0.45));
-      }
-      this._depot(_v1, _v3, _v4);
-      setBurn(plume, smooth01((p - 0.2) / 0.15) * (1 - smooth01((p - 0.72) / 0.2)), 1);
+      const prog = this._cruiseProg(p);
+      this._cruisePoint(prog, craft.position);
+      this._fly(_v3.copy(this._cruisePoint(Math.min(prog + 0.004, 0.921), _v1)).sub(this._cruisePoint(prog - 0.004, _v2)).normalize());
+      throttle(1 - smooth01(window01(p, 0.13, 0.17)), 1);
+    } else if (idx === 6) this._capture(p);
+    else if (idx === 7) this._berth(p);
+    else this._entry(s);
+    this.reflect(...(idx < 2 || idx === 4 || (idx === 5 && p < 0.4) ? [this.earth, MARS_VIEW.earthR, [0.18, 0.24, 0.34]]
+      : idx < 4 ? [this.moon, MARS_VIEW.moonR, [0.12, 0.118, 0.112]] : [this.mars, MARS_VIEW.marsR, [0.33, 0.17, 0.09]]));
+  }
+  _fly(dir) {
+    this.up.copy(_YAXIS);
+    this.fwd.copy(dir);
+    headingQuat(dir, _YAXIS, this.craft.quaternion);
+  }
+
+  _padHeight() { return MARS_VIEW.moonR + SHIP_GROUND * MARS_VIEW.ship; }
+  _toMoon(p) {
+    const { craft, kit } = this, from = kit.point(this.parkA, _v0), pad = _v1.copy(this.moonPos), hover = this._padHeight() + 0.4;
+    const gate = _v2.copy(pad).addScaledVector(_YAXIS, hover), reach = 9, launch = kit.tangent(this.parkA, _v3).multiplyScalar(reach).add(from);
+    const back = _v5.subVectors(this.earth.position, this.moonPos).setY(0).normalize(), arrive = _v4.copy(gate).addScaledVector(back, 3.4).addScaledVector(_v6.crossVectors(_YAXIS, back), 7).addScaledVector(_YAXIS, 1.2);
+    kit.radial(this.parkA, this.up);
+    if (p < 0.7) {
+      const secs = 0.7 * this.planPhases[2].dur, u = hermite(0, 1, (MARS_VIEW.parkRate * kit.orbitR / (3 * reach)) * secs, 0, p / 0.7);
+      cbezier(from, launch, arrive, gate, u, craft.position);
+      const dir = cbezierTangent(from, launch, arrive, gate, Math.min(u, 0.999), _v3);
+      this.up.lerp(_YAXIS, smooth01(u / 0.5)).normalize();
+      this.fwd.copy(dir);
+      headingQuat(dir, this.up, craft.quaternion);
+      const turn = smooth01(window01(p, 0.3, 0.68));
+      craft.quaternion.slerp(_IDENTITY_Q, turn);
     } else {
-      this._placeFlight(1);
-      this._marsStation(_v3, _v1, _v4);
-      this._depot(_v1, _v3, _v4);
-      const dock = easeInOut(clamp01(p / DOCK));
-      craft.position.copy(_v1).lerp(_v5.copy(this.tanker.position).addScaledVector(_v4, -2.2), dock);
-      pointNose(craft, _v3);
-      linkBetween(this.link, craft.position, this.tanker.position, smooth01((p - DOCK) / 0.08));
+      const k = easeInOut(window01(p, 0.7, 0.95));
+      craft.position.copy(pad).addScaledVector(_YAXIS, hover + (this._padHeight() - hover) * k);
+      craft.quaternion.identity();
+      this.up.copy(_YAXIS);
     }
+    craft.userData.deployLegs(smooth01(window01(p, 0.72, 0.85)));
+    craft.userData.throttle(Math.max(1 - smooth01(window01(p, 0.2, 0.26)), 0.6 * smooth01(window01(p, 0.5, 0.56)) * (1 - smooth01(window01(p, 0.93, 0.96)))), 1);
   }
-  _depot(hover, up, side) {
-    this.tanker.visible = true;
-    this.tanker.scale.setScalar(CRAFT_S);
-    this.tanker.position.copy(hover).addScaledVector(side, 5.8);
-    pointNose(this.tanker, up);
-    this.link.scale.set(CRAFT_S, 1, CRAFT_S);
+  _liftoff(p) {
+    const craft = this.craft, start = _v0.copy(this.moonPos).addScaledVector(_YAXIS, this._padHeight()), hold = _v5.copy(this.earth.position).addScaledVector(this.escape, HOLD_LEN);
+    const rise = _v1.copy(start).addScaledVector(_YAXIS, 1.3), join = _v2.copy(hold).addScaledVector(this.escape, -1.5), k = smooth01(p) * (0.4 + 0.6 * p);
+    cbezier(start, rise, join, hold, k, craft.position);
+    const dir = cbezierTangent(start, rise, join, hold, clamp01(k), _v3);
+    this.up.copy(_YAXIS);
+    this.fwd.copy(this.escape);
+    headingQuat(dir, _v4.copy(this.escape).negate().lerp(_YAXIS, smooth01(k / 0.8)), craft.quaternion);
+    craft.userData.deployLegs(1 - smooth01(window01(p, 0.15, 0.4)));
+    craft.userData.throttle(smooth01(p / 0.05), 1);
+    this.rattle = 0.5 * smooth01(p / 0.05);
   }
-  deactivate() {
-    super.deactivate();
-    this.activeStep = -1;
+
+  _orbitPose(angle, pitch) {
+    const { craft, up, fwd } = this;
+    this.arrival.capture.basis(angle, up, fwd);
+    craft.position.copy(this.mars.position).addScaledVector(up, MARS_ORBIT_R);
+    pitchQuat(pitch, fwd, up, craft.quaternion);
   }
-  // Where the rendered craft leaves Earth's side and where it reaches Mars's.
-  _measureArrival() {
-    let leave = 0, arrive = 1;
-    for (let p = 0; p <= 1; p += 0.0025) {
-      this._cruise(p, 0, false);
-      if (!leave && this.craft.position.distanceTo(this.earth.position) > this._holdLen + 0.5) leave = p;
-      if (this.craft.position.distanceTo(this.mars.position) < 1.4 * this.marsShellR) { arrive = p; break; }
+  _capture(p) {
+    const { capture } = this.arrival, { craft, up, fwd } = this;
+    capture.at(p, craft.position, up, fwd);
+    craft.position.add(this.mars.position);
+    const { ends, radius0 } = capture, inbound = Math.atan2(ends.m0, ends.w0 * radius0) / DEG;
+    pitchQuat(inbound + (180 - inbound) * easeInOut(window01(p, 0.04, 0.32)) - 180 * easeInOut(window01(p, 0.72, 1)), fwd, up, craft.quaternion);
+    const burn = smooth01(window01(p, 0.33, 0.4)) * (1 - smooth01(window01(p, 0.64, 0.7)));
+    craft.userData.throttle(burn, 1);
+    this.rattle = 0.35 * burn;
+    this._depot(3.4 + 9 * (1 - p));
+  }
+  _berth(p) {
+    this._orbitPose(this.arrival.capture.ends.sweep + MARS_VIEW.orbitRate * p * this.planPhases[7].dur, 0);
+    this._depot(BERTH + 3.4 * (1 - easeInOut(clamp01(p / DOCK))));
+    this.kit.connect(p);
+  }
+  _depot(gap) {
+    const t = this.tanker;
+    t.visible = true;
+    t.position.copy(this.craft.position).addScaledVector(this.up, gap * MARS_VIEW.ship);
+    pitchQuat(0, this.fwd, _v3.copy(this.up).negate(), t.quaternion);
+  }
+  _entry(s) {
+    const { path, rate, km } = this.descent, { craft, up, fwd } = this, orbital = this.profile === 'marsOrbital';
+    if (s < EDL.deorbit) {
+      const x = s / EDL.deorbit;
+      path.at(x, craft.position, up, fwd);
+      const flip = orbital ? 180 * (easeInOut(window01(x, 0.02, 0.22)) - easeInOut(window01(x, 0.5, 0.9))) : 0;
+      pitchQuat(flip + 12 * smooth01(window01(x, 0.6, 1)), fwd, up, craft.quaternion);
+      if (orbital) {
+        craft.userData.throttle(0.7 * smooth01(window01(x, 0.22, 0.27)) * (1 - smooth01(window01(x, 0.42, 0.47))), 1);
+        if (x < 0.5) this._depotAdrift(s);
+      }
+    } else {
+      const f = this.sample = flight.at(this.profile, (s - EDL.deorbit) * rate, this.sample);
+      path.basis(path.ends.sweep + f.range / (PHYS.R_MARS * 1000), up, fwd);
+      craft.position.copy(up).multiplyScalar(MARS_VIEW.marsR + f.alt * km);
+      pitchQuat(f.pitch, fwd, up, craft.quaternion);
+      const heat = Math.sqrt((f.q * f.spd) / this.heatPeak[this.profile]);
+      setGlow(this.glow, heat);
+      craft.userData.fold(0.25 + 0.15 * Math.sin(clock.elapsedTime * 1.7));
+      this.rattle = 0.7 * heat;
     }
-    this._arr = { leave, at: arrive };
-    this._placeFlight(0);
+    craft.position.add(this.mars.position);
   }
-  sunward() {
-    const moon = this.moon.getWorldPosition(_v6);
-    return _v5.copy(this.sunGroup.position).sub(moon).normalize().lerp(_v4.copy(this.earth.position).sub(moon).normalize(), 0.35);
+  _depotAdrift(s) {
+    const { capture } = this.arrival, t = this.tanker;
+    capture.basis(capture.ends.sweep + MARS_VIEW.orbitRate * (this.planPhases[7].dur + s), _v3, _v4);
+    t.visible = true;
+    t.position.copy(this.mars.position).addScaledVector(_v3, MARS_ORBIT_R + (BERTH + 6 * smooth01(s / 3)) * MARS_VIEW.ship);
+    pitchQuat(0, _v4, _v3.negate(), t.quaternion);
   }
-  restartAmbient(t = 0.8) {
-    this.amb = t;
-    this._aimPrev = this._aimDir = null;
-    if (this._land) this._land.q0 = null;
-    setOpacity(this.craft, 1);
-  }
+
+  telemetry(idx, p) { return marsTelemetry(this.model, this, idx, p); }
+}
+
+function clampSweep(a) {
+  a = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  return Math.max(0.45, Math.min(a, 3.4));
 }

@@ -26,25 +26,22 @@
 
   function drawOrbit(ctx,W,H,t){
     grid(ctx,W,H);
-    var cx=W*0.5, cy=H*0.5, UX=W*0.30, UY=H*0.30;   // screen length of Earth's orbit radius
-    var k=1.524;                                      // real Mars/Earth semi-major axis ratio
-    var e=(k-1)/(k+1), p=1*(1+e);                     // transfer ellipse, Sun at focus, perihelion=Earth
-    var phi=t*0.12+0.6;                               // slow revolution of the whole configuration
+    var cx=W*0.5, cy=H*0.5, UX=W*0.30, UY=H*0.30;
+    var k=1.524;
+    var e=(k-1)/(k+1), p=1*(1+e);
+    var phi=t*0.12+0.6;
     function sx(nx){return cx+nx*UX;} function sy(ny){return cy+ny*UY;}
     ctx.beginPath();ctx.ellipse(cx,cy,UX,UY,0,0,Math.PI*2);ctx.strokeStyle='rgba('+GREY+',0.30)';ctx.lineWidth=1;ctx.stroke();
     ctx.beginPath();ctx.ellipse(cx,cy,k*UX,k*UY,0,0,Math.PI*2);ctx.strokeStyle='rgba('+GREY+',0.20)';ctx.lineWidth=1;ctx.stroke();
     glow(ctx,cx,cy,18,GOLD,0.5); dot(ctx,cx,cy,3,'rgba('+GOLD+',0.95)'); ring(ctx,cx,cy,6,'rgba('+GOLD+',0.28)');
-    // planned transfer trajectory (dashed arc, perihelion at Earth -> aphelion at Mars)
     ctx.save();ctx.setLineDash([4,4]);ctx.beginPath();
     for(var i=0;i<=90;i++){var nu=i/90*Math.PI,r=p/(1+e*Math.cos(nu)),L=phi+nu;
       var X=sx(r*Math.cos(L)),Y=sy(r*Math.sin(L));if(i===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);}
     ctx.strokeStyle='rgba('+GOLD+',0.30)';ctx.lineWidth=1.1;ctx.stroke();ctx.restore();
-    // Earth at departure node
     var eX=sx(Math.cos(phi)),eY=sy(Math.sin(phi));
     glow(ctx,eX,eY,7,BONE_RGB,0.45); dot(ctx,eX,eY,2.6,BONE); ring(ctx,eX,eY,5,'rgba(232,227,214,0.30)');
     var mX=sx(-k*Math.cos(phi)),mY=sy(-k*Math.sin(phi));
     glow(ctx,mX,mY,9,GOLD,0.55); dot(ctx,mX,mY,2.8,'rgba('+GOLD+',0.95)'); ring(ctx,mX,mY,5.5,'rgba('+GOLD+',0.30)');
-    // spacecraft in transit
     var tau=((t*0.22)%1+1)%1, nu=tau*Math.PI;
     var env=Math.min(1,Math.min(tau,1-tau)/0.08); if(env<0)env=0;
     var pts=[];

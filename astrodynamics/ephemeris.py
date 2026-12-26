@@ -1,8 +1,4 @@
-"""Approximate heliocentric planetary ephemerides (Standish, JPL approx_pos.html,
-valid 1800-2050): J2000 ecliptic elements plus linear rates per Julian century.
-Sub-arcmin for the inner planets — adequate for launch-window analysis without
-SPICE kernels. All states heliocentric, J2000 ecliptic frame, SI units.
-"""
+"""Heliocentric J2000 ecliptic planet states, SI (Standish, JPL approx_pos.html, 1800-2050)."""
 
 from __future__ import annotations
 
@@ -12,7 +8,6 @@ import math
 from constants import AU, MU_SUN
 from astrodynamics.state import OrbitalElements, StateVector, elements_to_state, solve_kepler, true_from_eccentric
 
-# Standard epoch J2000.0 = 2000-01-01 12:00 TT.
 J2000_JD = 2451545.0
 _DAYS_PER_CENTURY = 36525.0
 
@@ -97,7 +92,7 @@ def planet_elements(name: str, jd: float) -> OrbitalElements:
     if name not in _ELEMENTS:
         raise ValueError(f"unknown planet '{name}'; known: {', '.join(_ELEMENTS)}")
     base, rate = _ELEMENTS[name]
-    t = (jd - J2000_JD) / _DAYS_PER_CENTURY  # Julian centuries past J2000
+    t = (jd - J2000_JD) / _DAYS_PER_CENTURY
 
     a_au = base[0] + rate[0] * t
     e = base[1] + rate[1] * t
@@ -107,7 +102,7 @@ def planet_elements(name: str, jd: float) -> OrbitalElements:
     long_node = base[5] + rate[5] * t
 
     argp_deg = long_peri - long_node
-    mean_anom_deg = (mean_longitude - long_peri + 180.0) % 360.0 - 180.0  # wrap to [-180,180)
+    mean_anom_deg = (mean_longitude - long_peri + 180.0) % 360.0 - 180.0
 
     E = solve_kepler(math.radians(mean_anom_deg), e)
     nu = true_from_eccentric(E, e)

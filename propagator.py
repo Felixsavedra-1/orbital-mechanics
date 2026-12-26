@@ -44,10 +44,7 @@ def propagate_two_body(
     n_steps: int,
     gravitational_constant: float = G,
 ) -> list[tuple[float, float, float, float, float]]:
-    """Fixed-step RK4 two-body propagation, central body at the origin, SI units.
-
-    Returns n_steps+1 tuples of (t_s, x_m, y_m, vx_ms, vy_ms), starting at t=0.
-    """
+    """Fixed-step RK4; returns n_steps+1 tuples of (t_s, x_m, y_m, vx_ms, vy_ms)."""
     require_positive_finite("central_mass_kg", central_mass_kg)
     require_positive_finite("dt_s", dt_s)
     if n_steps < 1:

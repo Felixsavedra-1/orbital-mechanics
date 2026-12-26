@@ -1,39 +1,12 @@
 'use strict';
 
 const TEX_CDN = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/';
-const PLANET_CDN = 'https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/';
-// solarsystemscope.com 2k maps (CC BY 4.0, NASA imagery). This mirror stores files plain;
-// most GitHub texture mirrors are LFS pointers jsdelivr cannot serve.
+const EARTH_CDN = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
+const PLANET_CDN = 'https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@3de707594b1178ba32c62199bf29efdf90f59cf0/images/';
+// Solar System Scope 2k maps, CC BY 4.0. Most other mirrors are Git LFS pointers jsDelivr cannot serve.
 const HQ_CDN = 'https://cdn.jsdelivr.net/gh/igorSzymczak/AF2-Client@619675d6d7800984955184273c1ac771bcedae35/assets/structures/planets/';
 const _texLoader = new THREE.TextureLoader();
 const _maxAniso = renderer.capabilities.getMaxAnisotropy();
-
-function loadTexture(url, { srgb = true, onLoad } = {}) {
-  const tex = _texLoader.load(url, (t) => { t.anisotropy = _maxAniso; onLoad && onLoad(t); }, undefined,
-    () => console.warn('texture failed, keeping fallback:', url));
-  if (srgb) tex.encoding = THREE.sRGBEncoding;
-  return tex;
-}
-
-// Keep the procedural map visible until the photo arrives; a failed load is a no-op.
-function swapInPhoto(material, { map, bump, bumpScale = 0.05 }) {
-  if (map) loadTexture(map, { onLoad: (t) => { material.map = t; material.needsUpdate = true; } });
-  if (bump) loadTexture(bump, { srgb: false, onLoad: (t) => {
-    material.bumpMap = t; material.bumpScale = bumpScale; material.needsUpdate = true;
-  } });
-}
-
-const EARTH_TEX = {
-  map:      loadTexture(TEX_CDN + 'earth_atmos_2048.jpg'),
-  specular: loadTexture(TEX_CDN + 'earth_specular_2048.jpg', { srgb: false }),
-  normal:   loadTexture(TEX_CDN + 'earth_normal_2048.jpg', { srgb: false }),
-  clouds:   loadTexture(TEX_CDN + 'earth_clouds_2048.png'),
-  lights:   loadTexture(TEX_CDN + 'earth_lights_2048.png'),
-};
-const MOON_TEX = {
-  map:  loadTexture(TEX_CDN + 'moon_1024.jpg'),
-  bump: loadTexture(PLANET_CDN + 'moonbump1k.jpg', { srgb: false }),
-};
 
 function _canvasTex(draw, w = 1024, h = 512) {
   const c = document.createElement('canvas');
@@ -41,7 +14,7 @@ function _canvasTex(draw, w = 1024, h = 512) {
   draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c);
   t.anisotropy = _maxAniso;
-  t.encoding = THREE.sRGBEncoding;
+  t.wrapS = THREE.RepeatWrapping;
   return t;
 }
 
@@ -119,9 +92,17 @@ function makeVenusTexture() {
   });
 }
 
+const solidTex = (r, g, b) => {
+  const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat);
+  t.needsUpdate = true;
+  return t;
+};
+const BLACK_TEX = solidTex(0, 0, 0), LAND_TEX = solidTex(0, 255, 0);
 const PLANET_TEX = {
   Mercury: makeRockyTexture('#8c857a', { craters: 110, tints: ['rgba(255,255,255,0.05)', 'rgba(0,0,0,0.14)'] }),
   Venus:   makeVenusTexture(),
+  Earth:   makeRockyTexture('#1d3f66', { craters: 0, ice: true, tints: ['rgba(70,110,60,0.22)', 'rgba(10,30,70,0.25)', 'rgba(150,130,90,0.10)'] }),
+  Moon:    makeRockyTexture('#807c76', { craters: 130 }),
   Mars:    makeRockyTexture('#a14d27', { craters: 45, ice: true, tints: ['rgba(255,150,90,0.10)', 'rgba(80,30,15,0.16)', 'rgba(255,255,255,0.04)'] }),
   Jupiter: makeGasTexture([[235, 222, 196], [201, 150, 101], [166, 110, 74], [240, 231, 210], [150, 96, 64]], { bands: 11, spot: '#c0563a' }),
   Saturn:  makeGasTexture([[233, 217, 172], [210, 189, 140], [240, 228, 190], [201, 176, 131]], { bands: 9, turbulence: 0.10 }),
@@ -129,128 +110,165 @@ const PLANET_TEX = {
   Neptune: makeGasTexture([[58, 90, 200], [40, 70, 168], [92, 122, 226], [28, 54, 140]], { bands: 6, turbulence: 0.08, spot: '#1a2c66', spotX: 0.4, spotY: 0.4 }),
 };
 const PLANET_PHOTO = {
-  Mercury: { map: HQ_CDN + '2k_mercury.jpg', bump: PLANET_CDN + 'mercurybump.jpg', bumpScale: 0.04 },
+  Mercury: { map: HQ_CDN + '2k_mercury.jpg', bump: PLANET_CDN + 'mercurybump.jpg' },
   Venus:   { map: HQ_CDN + '2k_venus_atmosphere.jpg' },
-  Mars:    { map: HQ_CDN + '2k_mars.jpg', bump: PLANET_CDN + 'marsbump1k.jpg', bumpScale: 0.08 },
+  Earth:   { map: EARTH_CDN + 'earth_day_4096.jpg', night: EARTH_CDN + 'earth_night_4096.jpg', aux: EARTH_CDN + 'earth_bump_roughness_clouds_4096.jpg' },
+  Moon:    { map: TEX_CDN + 'moon_1024.jpg', bump: PLANET_CDN + 'moonbump1k.jpg' },
+  Mars:    { map: HQ_CDN + '2k_mars.jpg', bump: PLANET_CDN + 'marsbump1k.jpg' },
   Jupiter: { map: HQ_CDN + '2k_jupiter.jpg' },
   Saturn:  { map: HQ_CDN + '2k_saturn.jpg' },
   Uranus:  { map: HQ_CDN + '2k_uranus.jpg' },
   Neptune: { map: HQ_CDN + '2k_neptune.jpg' },
 };
-const ATMO = { Venus: 0xe6c48a, Mars: 0xc97a4a, Jupiter: 0xd9c2a0, Saturn: 0xe8dcb0, Uranus: 0xaee3ee, Neptune: 0x6a86e6 };
+const SURFACE = { Mercury: { relief: 2, detail: 1 }, Moon: { relief: 6, detail: 1 }, Mars: { relief: 4, detail: 0.55 }, Earth: { relief: 5 } };
 
-function makeBody(radius, opts = {}) {
-  return new THREE.Mesh(
-    new THREE.SphereGeometry(radius, 64, 64),
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff, map: opts.map ?? null, bumpMap: opts.bumpMap ?? null,
-      bumpScale: opts.bumpScale ?? 0.02, roughness: opts.roughness ?? 0.95, metalness: 0,
-    }));
+const _photos = {};
+function photo(url) {
+  return _photos[url] || (_photos[url] = new Promise((resolve) => _texLoader.load(url, (t) => {
+    t.anisotropy = _maxAniso;
+    t.wrapS = THREE.RepeatWrapping;
+    resolve(t);
+  }, undefined, () => console.info('texture unavailable, keeping procedural fallback:', url))));
 }
 
-function makePlanet(name, radius, gas = false) {
-  const mesh = makeBody(radius, { map: PLANET_TEX[name], roughness: gas ? 0.82 : 1.0 });
-  if (PLANET_PHOTO[name]) swapInPhoto(mesh.material, PLANET_PHOTO[name]);
-  if (ATMO[name]) mesh.add(makeAtmosphere(radius, ATMO[name], {
-    thickness: gas ? 1.14 : 1.10, intensity: gas ? 0.7 : 0.55,
+const PLANET_FRAG = NOISE_GLSL + `
+  uniform sampler2D uMap, uBump, uNight, uAux, uRingMap;
+  uniform float uRadius, uRelief, uDetail, uCloudShift, uHasBump; uniform vec2 uRing;
+  varying vec2 vUv; varying vec3 vP, vC, vN, vObj, vAxis;
+  vec3 lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+  float craters(vec3 p) {
+    vec3 base = floor(p - 0.5); float h = 0.0;
+    for (int i = 0; i < 8; i++) {
+      vec3 cell = base + vec3(mod(float(i), 2.0), mod(floor(float(i) * 0.5), 2.0), floor(float(i) * 0.25));
+      float a = hash(cell), r = 0.06 + 0.22 * a * a, d = length(cell + 0.5 + 0.3 * (vec3(a, hash(cell + 7.1), hash(cell + 3.7)) - 0.5) - p) / r;
+      h += r * (d < 1.0 ? d * d - 0.8 : 0.2 * (1.0 - smoothstep(1.0, 1.7, d)));
+    }
+    return h;
+  }
+  float microRelief(vec3 p) {
+    float h = 0.0045 * fbm(p * 46.0) + 0.0008 * fbm(p * 170.0);
+  #ifdef AIRLESS
+    h += 0.30 * (craters(p * 13.0) / 13.0 + craters(p * 37.0) / 37.0 + craters(p * 101.0) / 101.0);
+  #endif
+    return h;
+  }
+  void main() {
+    vec3 N = normalize(vN), L = sunDir(vC), V = normalize(cameraPosition - vP);
+    vec3 east = normalize(cross(vAxis, N) + vec3(1e-5)), north = cross(N, east);
+    vec3 albedo = lin(texture2D(uMap, vUv).rgb), n = N, glow = vec3(0.0), spec = vec3(0.0);
+    float shade = 1.0;
+  #ifdef EARTH
+    vec3 aux = texture2D(uAux, vUv).rgb;
+    vec2 cuv = vUv + vec2(uCloudShift, 0.0);
+    float cloud = smoothstep(0.12, 0.95, texture2D(uAux, cuv).b), water = (1.0 - smoothstep(0.15, 0.55, aux.g));
+    vec2 e = vec2(1.0 / 2048.0, 0.0);
+    n = normalize(N - uRelief * (1.0 - water) * ((texture2D(uAux, vUv + e.xy).r - aux.r) * east + (texture2D(uAux, vUv + e.yx).r - aux.r) * north));
+    vec2 sunUv = vec2(dot(L, east), dot(L, north)) * 0.0022 / max(dot(N, L), 0.18);
+    shade = 1.0 - 0.62 * smoothstep(0.12, 0.95, texture2D(uAux, cuv + sunUv).b);
+    vec3 H = normalize(L + V);
+    float fres = 0.02 + 0.98 * pow(1.0 - clamp(dot(V, H), 0.0, 1.0), 5.0);
+    spec = vec3(1.0, 0.93, 0.82) * water * fres * 26.0 * pow(max(dot(N, H), 0.0), 190.0) + water * fres * 1.6 * pow(max(dot(N, H), 0.0), 18.0);
+    albedo = mix(albedo * 1.05, vec3(0.80), cloud);
+    n = normalize(mix(n, N, cloud));
+    spec *= 1.0 - cloud;
+    shade = mix(shade, 1.0, cloud);
+    glow = lin(texture2D(uNight, vUv).rgb) * vec3(1.0, 0.80, 0.52) * 1.5 * (1.0 - 0.85 * cloud) * (1.0 - smoothstep(-0.16, 0.04, dot(N, L)));
+  #endif
+  #ifdef RELIEF
+    if (uHasBump > 0.5) {
+      vec2 e = vec2(1.0 / 1024.0, 0.0);
+      float h = texture2D(uBump, vUv).r;
+      float gain = uRelief * mix(0.3, 1.0, smoothstep(0.0006, 0.005, length(fwidth(vObj))));
+      n = normalize(N - gain * ((texture2D(uBump, vUv + e.xy).r - h) * east + (texture2D(uBump, vUv + e.yx).r - h) * north));
+    }
+  #endif
+  #ifdef DETAIL
+    float px = length(fwidth(vObj)), near = uDetail * (1.0 - smoothstep(0.0015, 0.012, px));
+    if (near > 0.01) {
+      vec3 q = normalize(vObj); float s = 0.0016, h0 = microRelief(q);
+      vec3 a = normalize(cross(q, vec3(0.0, 1.0, 0.01))), b = cross(q, a);
+      vec2 g = vec2(microRelief(q + a * s) - h0, microRelief(q + b * s) - h0) / s;
+      n = normalize(n + near * (g.x * east + g.y * north));
+      albedo *= 1.0 + near * 0.5 * (fbm(q * 46.0) - 0.47);
+    }
+  #endif
+    float mu0 = max(dot(n, L), 0.0), mu = max(dot(N, V), 0.05);
+    vec3 light = vec3(mu0);
+  #ifdef AIRLESS
+    light = vec3(mix(mu0, 2.0 * mu0 / (mu0 + mu + 1e-3) * 0.75, 0.55)) * smoothstep(-0.02, 0.06, dot(N, L));
+  #endif
+  #ifdef GAS
+    light *= mix(0.55, 1.0, pow(mu, 0.45));
+  #endif
+  #ifdef RINGS
+    float t = -dot(vP - vC, vAxis) / dot(L, vAxis);
+    if (t > 0.0) {
+      float r = (length(vP - vC + L * t) / uRadius - uRing.x) / (uRing.y - uRing.x);
+      if (r > 0.0 && r < 1.0) light *= 1.0 - 0.82 * texture2D(uRingMap, vec2(r, 0.5)).a;
+    }
+  #endif
+    vec3 col;
+  #ifdef AIR
+    vec3 o = cameraPosition - vC, d = -V, p = vP - vC, trans;
+    vec3 sun = sunTransmittance(N * uAtm.x, L);
+    col = (albedo * (light * sun * shade + vec3(0.10, 0.16, 0.26) * uRay * uAtm.z * smoothstep(-0.12, 0.35, dot(N, L))) + spec * sun * shade) * SUN_RADIANCE + glow;
+    float t1 = distance(vP, cameraPosition), t0 = max(raySphere(o, d, uAtm.y).x, 0.0);
+    vec3 haze = inscatter(o, d, t0, t1, L, trans);
+    col = col * trans + haze;
+  #else
+    col = albedo * light * SUN_RADIANCE;
+  #endif
+    gl_FragColor = vec4(col, 1.0);
+  }`;
+
+function makePlanet(name, radius, { gas = false, rings = null } = {}) {
+  const src = PLANET_PHOTO[name], surf = SURFACE[name] || {}, air = !!ATMOSPHERES[name];
+  const uniforms = {
+    uSun: SUN, uRadius: { value: radius }, uMap: { value: PLANET_TEX[name] }, uBump: { value: null }, uHasBump: { value: 0 },
+    uNight: { value: BLACK_TEX }, uAux: { value: LAND_TEX }, uCloudShift: { value: 0 }, uRelief: { value: surf.relief || 0 }, uDetail: { value: surf.detail || 0 },
+    uRing: { value: new THREE.Vector2(RING_INNER, RING_OUTER) }, uRingMap: { value: rings }, ...(air ? atmosphereUniforms(name, radius) : {}),
+  };
+  const defines = { SCATTER_STEPS: 6 };
+  for (const [flag, on] of [['EARTH', name === 'Earth'], ['RELIEF', src.bump], ['DETAIL', surf.detail], ['AIRLESS', !air], ['GAS', gas], ['RINGS', rings], ['AIR', air]])
+    if (on) defines[flag] = 1;
+  const surface = new THREE.Mesh(new THREE.SphereGeometry(radius, 160, 96), new THREE.ShaderMaterial({
+    uniforms, defines, extensions: { derivatives: true },
+    vertexShader: `
+      varying vec2 vUv; varying vec3 vP, vC, vN, vObj, vAxis;
+      void main() {
+        vUv = uv; vObj = normalize(position);
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vP = w.xyz; vC = modelMatrix[3].xyz;
+        vN = normalize(mat3(modelMatrix) * normal); vAxis = normalize(modelMatrix[1].xyz);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: SUN_GLSL + (air ? SCATTER_GLSL : '') + PLANET_FRAG,
   }));
-  return mesh;
+  photo(src.map).then((t) => { uniforms.uMap.value = t; });
+  if (src.bump) photo(src.bump).then((t) => { uniforms.uBump.value = t; uniforms.uHasBump.value = 1; });
+  if (src.night) photo(src.night).then((t) => { uniforms.uNight.value = t; });
+  if (src.aux) photo(src.aux).then((t) => { uniforms.uAux.value = t; });
+  const group = new THREE.Group();
+  group.add(surface);
+  if (air) group.add(makeAtmosphere(name, radius));
+  group.userData = {
+    surface,
+    spin(a) { surface.rotation.y += a; },
+    driftClouds(a) { uniforms.uCloudShift.value -= a / (2 * Math.PI); },
+  };
+  return group;
 }
-
+function makeEarth(radius) {
+  const earth = makePlanet('Earth', radius);
+  earth.rotation.x = -OBLIQUITY;
+  return earth;
+}
 function makeMoon(radius) {
-  const moon = makeBody(radius, { map: MOON_TEX.map, bumpMap: MOON_TEX.bump, bumpScale: 0.05 });
-  moon.rotation.y = Math.PI;   // tidal lock: the near side (map centre) faces the parent at −X
+  const moon = makePlanet('Moon', radius);
+  moon.rotation.y = Math.PI;   // tidally locked: near side faces −X
   return moon;
 }
 
-const SUN_GLSL = `
-  uniform vec4 uSun;
-  vec3 sunDir(vec3 p) { return uSun.w > 0.5 ? normalize(uSun.xyz - p) : normalize(uSun.xyz); }
-`;
-
-// Fresnel atmosphere: a limb rim (inner shell) plus a halo decaying outward (outer shell),
-// lit only on the day side with a warm band at the terminator.
-function _fresnelShell(radius, color, { side, power, intensity, edge }) {
-  return new THREE.Mesh(
-    new THREE.SphereGeometry(radius, 48, 48),
-    new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: new THREE.Color(color) }, uPower: { value: power }, uIntensity: { value: intensity }, uSun: SUN },
-      vertexShader: `
-        varying float vMu; varying vec3 vN; varying vec3 vP;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vP = wp.xyz;
-          vN = normalize(mat3(modelMatrix) * normal);
-          vec4 mv = viewMatrix * wp;
-          vMu = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: SUN_GLSL + `
-        uniform vec3 uColor; uniform float uPower; uniform float uIntensity;
-        varying float vMu; varying vec3 vN; varying vec3 vP;
-        void main() {
-          float mu = clamp(vMu, 0.0, 1.0);
-          float d = dot(normalize(vN), sunDir(vP));
-          float day = 0.08 + 0.92 * smoothstep(-0.25, 0.35, d);
-          vec3 col = mix(uColor, vec3(1.0, 0.55, 0.32), 0.55 * (1.0 - smoothstep(0.0, 0.3, abs(d))));
-          float a = pow(${edge ? '1.0 - mu' : 'mu'}, uPower) * uIntensity * day;
-          gl_FragColor = vec4(col * a, a);
-        }`,
-      transparent: true, blending: THREE.AdditiveBlending, side, depthWrite: false,
-    }));
-}
-function makeAtmosphere(radius, color, { thickness = 1.18, intensity = 1.0 } = {}) {
-  const g = new THREE.Group();
-  g.add(_fresnelShell(radius * 1.012, color, { side: THREE.FrontSide, power: 3.4, intensity: 0.9 * intensity, edge: true }));
-  g.add(_fresnelShell(radius * thickness, color, { side: THREE.BackSide, power: 2.6, intensity: 0.5 * intensity, edge: false }));
-  return g;
-}
-
-// Phong on purpose: the specular map makes only the oceans catch sunlight. City lights are
-// masked to the night hemisphere in-shader.
-function makeEarth(radius, { clouds = true } = {}) {
-  const group = new THREE.Group();
-  group.rotation.z = 23.44 * DEG;
-  const mat = new THREE.MeshPhongMaterial({
-    map: EARTH_TEX.map, specularMap: EARTH_TEX.specular, normalMap: EARTH_TEX.normal,
-    shininess: 220, specular: 0x06080b,
-    emissive: 0xffe2b0, emissiveMap: EARTH_TEX.lights, emissiveIntensity: 1.4,
-  });
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uSun = SUN;
-    sh.fragmentShader = 'uniform vec4 uSun;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `
-      #include <emissivemap_fragment>
-      vec3 sunV = uSun.w > 0.5 ? (viewMatrix * vec4(uSun.xyz, 1.0)).xyz + vViewPosition
-                               : (viewMatrix * vec4(uSun.xyz, 0.0)).xyz;
-      totalEmissiveRadiance *= 1.0 - smoothstep(-0.22, 0.12, dot(normal, normalize(sunV)));
-    `);
-  };
-  const surface = new THREE.Mesh(new THREE.SphereGeometry(radius, 96, 96), mat);
-  group.add(surface);
-  group.add(makeAtmosphere(radius, 0x5a9fe0));
-  let cloudMesh = null;
-  if (clouds) {
-    cloudMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(radius * 1.012, 96, 96),
-      new THREE.MeshPhongMaterial({ map: EARTH_TEX.clouds, specular: 0x000000, transparent: true, opacity: 0.6, depthWrite: false }));
-    group.add(cloudMesh);
-  }
-  group.userData = { surface, clouds: cloudMesh };
-  return group;
-}
-
-const SUN_NOISE = `
-  float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-  float noise(vec3 x) {
-    vec3 i = floor(x), f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-               mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
-  }
-  float fbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.13; a *= 0.5; } return v; }
-`;
-// Photo map double-sampled through domain-warped, counter-drifting UVs so the plasma churns;
-// procedural granulation renders until the photo loads.
 function makeSunMaterial() {
   const mat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uMap: { value: null }, uHasMap: { value: 0 } },
@@ -262,7 +280,7 @@ function makeSunMaterial() {
         vMu = dot(normalize(normalMatrix * normal), normalize(-mv.xyz));
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: SUN_NOISE + `
+    fragmentShader: NOISE_GLSL + `
       uniform float uTime; uniform sampler2D uMap; uniform float uHasMap;
       varying vec2 vUv; varying float vMu;
       void main() {
@@ -282,86 +300,50 @@ function makeSunMaterial() {
         base *= 0.86 + 0.4 * fbm(vec3(vUv * 38.0, t * 0.45));
         float mu = clamp(abs(vMu), 0.0, 1.0);
         base *= 0.42 + 0.62 * pow(mu, 0.55);
-        base += vec3(1.0, 0.45, 0.14) * pow(1.0 - mu, 3.5) * 0.9;
-        gl_FragColor = vec4(base * 1.25, 1.0);
+        gl_FragColor = vec4(pow(base, vec3(1.35)) * vec3(1.0, 0.82, 0.58) * 6.0, 1.0);
       }`,
   });
-  _texLoader.load(HQ_CDN + '2k_sun.jpg', (tex) => {
-    tex.anisotropy = _maxAniso;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    mat.uniforms.uMap.value = tex;
+  photo(HQ_CDN + '2k_sun.jpg').then((t) => {
+    t.wrapT = THREE.RepeatWrapping;
+    mat.uniforms.uMap.value = t;
     mat.uniforms.uHasMap.value = 1;
-  }, undefined, () => {});
+  });
   return mat;
 }
 
-function _glowShell(radius, color, opacity) {
-  return new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 32),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false }));
-}
-
 function makeSun(radius) {
-  const group = new THREE.Group();
-  const mat = makeSunMaterial();
+  const group = new THREE.Group(), mat = makeSunMaterial();
   const core = new THREE.Mesh(new THREE.SphereGeometry(radius, 96, 96), mat);
-  group.add(core);
-
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 24, 128, 128, 128);
-  g.addColorStop(0, 'rgba(255,235,190,0.70)'); g.addColorStop(0.22, 'rgba(255,170,70,0.30)');
-  g.addColorStop(0.55, 'rgba(255,90,15,0.09)'); g.addColorStop(1, 'rgba(255,60,0,0)');
-  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
-  const haloTex = new THREE.CanvasTexture(c);
-  haloTex.encoding = THREE.sRGBEncoding;
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  halo.scale.setScalar(radius * 7.5);
-  group.add(halo);
-
-  const corona = [[1.18, 0xffe8b0, 0.30], [1.5, 0xff8a1e, 0.16], [2.1, 0xff3c00, 0.07]].map(([k, col, o]) => {
-    const m = _glowShell(radius * k, col, o);
-    m.userData.base = o;
-    group.add(m);
-    return m;
-  });
-
-  const flares = [];
-  const d = new THREE.Vector3();
-  for (let i = 0; i < 7; i++) {
-    const mesh = new THREE.Mesh(
-      new THREE.TorusGeometry(radius * (0.18 + Math.random() * 0.22), radius * 0.018, 10, 40, Math.PI),
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color().setHSL(0.06 + Math.random() * 0.03, 1, 0.55),
-        transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
-      }));
-    const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-    d.set(Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th));
-    mesh.position.copy(d).multiplyScalar(radius * 0.96);
-    mesh.quaternion.setFromUnitVectors(_YAXIS, d);
-    mesh.rotateY(Math.random() * Math.PI);
-    mesh.userData = { phase: Math.random() * Math.PI * 2, scale: 0.8 + Math.random() * 0.5 };
-    group.add(mesh);
-    flares.push(mesh);
-  }
-  group.userData = { core, mat, corona, flares };
+  const reach = 7;
+  const corona = new THREE.Mesh(new THREE.PlaneGeometry(2 * radius * reach, 2 * radius * reach), new THREE.ShaderMaterial({
+    uniforms: { uTime: mat.uniforms.uTime },
+    vertexShader: `
+      varying vec2 vQ;
+      void main() {
+        vQ = uv * 2.0 - 1.0;
+        vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        gl_Position = projectionMatrix * (c + vec4(position.xy, 0.0, 0.0));
+      }`,
+    fragmentShader: NOISE_GLSL + `
+      uniform float uTime; varying vec2 vQ;
+      void main() {
+        float r = length(vQ) * ${reach.toFixed(1)}; vec2 a = vQ / max(length(vQ), 1e-4);
+        float ray = 0.75 + 0.5 * fbm(vec3(a * 2.6, uTime * 0.03));
+        float glow = 0.9 * pow(max(r, 1.0), -3.6) * ray + 0.05 * pow(max(r, 1.0), -1.7);
+        glow *= (1.0 - smoothstep(0.25, 1.0, length(vQ)));
+        gl_FragColor = vec4(vec3(1.0, 0.74, 0.46) * glow, 1.0);
+      }`,
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+  }));
+  group.add(core, corona);
+  group.userData = { core, mat, spin(a) { core.rotation.y += a; } };
   return group;
 }
 
-function animateSun(sun, dt, speed, t) {
-  const { mat, corona, flares, core } = sun.userData, s = Math.max(speed, 0.1);
-  mat.uniforms.uTime.value += dt * (0.5 + 0.5 * Math.min(s, 4));
-  core.rotation.y += 0.05 * s * dt;
-  corona.forEach((c, i) => {
-    const k = 0.85 + 0.15 * Math.sin(t * (1.4 + i * 0.5) + i * 2);
-    c.material.opacity = c.userData.base * k;
-    c.scale.setScalar(1 + (1 - k) * 0.25);
-  });
-  for (const f of flares) {
-    const env = Math.max(0, Math.sin(t * 0.35 + f.userData.phase));
-    f.visible = env > 0.02;
-    if (!f.visible) continue;
-    f.material.opacity = 0.85 * env * (0.7 + 0.3 * Math.sin(t * 6 + f.userData.phase * 3));
-    f.scale.setScalar(f.userData.scale * (0.6 + 0.6 * env));
-  }
+function animateSun(sun, dt, speed) {
+  const s = Math.max(speed, 0.1);
+  sun.userData.mat.uniforms.uTime.value += dt * 0.35 * (0.5 + 0.5 * Math.min(s, 4));
+  sun.userData.spin(0.015 * s * dt);
 }
 
 function makeOrbitLine(points, color = 0x3a4a5c, opacity = 0.55) {
@@ -372,31 +354,47 @@ const makeCircle = (r, color, opacity) => makeOrbitLine(
   Array.from({ length: 256 }, (_, i) => new THREE.Vector3(Math.cos(i / 256 * Math.PI * 2) * r, 0, Math.sin(i / 256 * Math.PI * 2) * r)),
   color, opacity);
 
-function makeSaturnRings(planetR) {
-  const inner = planetR * 1.3, outer = planetR * 2.6;
-  const geo = new THREE.RingGeometry(inner, outer, 160, 1);
-  const pos = geo.attributes.position, uv = geo.attributes.uv, v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, (v.fromBufferAttribute(pos, i).length() - inner) / (outer - inner), 0.5);
-  const fallback = _canvasTex((x, w, h) => {
+const RING_INNER = 1.24, RING_OUTER = 2.27;   // Saturn radii
+function ringTexture() {
+  return _canvasTex((x, w, h) => {
     for (let i = 0; i < w; i++) {
       const t = i / w;
       let a = 0.85;
       if (t < 0.12) a *= 0.35;
-      if (t > 0.47 && t < 0.55) a = 0.04;
-      if (t > 0.96) a *= 0.5;
+      if (t > 0.77 && t < 0.82) a = 0.04;
       a *= 0.55 + 0.45 * Math.abs(Math.sin(t * 130));
       const l = 195 + 45 * Math.sin(t * 28);
       x.fillStyle = `rgba(${l | 0},${l * 0.86 | 0},${l * 0.62 | 0},${a})`;
       x.fillRect(i, 0, 1, h);
     }
   }, 1024, 8);
-  const mat = new THREE.MeshStandardMaterial({
-    map: fallback, side: THREE.DoubleSide, transparent: true, depthWrite: false, roughness: 1, metalness: 0,
-  });
-  loadTexture(HQ_CDN + '2k_saturn_ring_alpha.png', { onLoad: (t) => { mat.map = t; mat.needsUpdate = true; } });
-  const ring = new THREE.Mesh(geo, mat);
-  ring.rotation.x = Math.PI / 2;
-  return ring;
+}
+function makeSaturn(radius) {
+  const saturn = makePlanet('Saturn', radius, { gas: true, rings: ringTexture() });
+  const planetMap = saturn.userData.surface.material.uniforms.uRingMap;
+  const inner = radius * RING_INNER, outer = radius * RING_OUTER;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 256, 1), new THREE.ShaderMaterial({
+    uniforms: { uSun: SUN, uMap: planetMap, uSpan: { value: new THREE.Vector3(radius, inner, outer) } },
+    vertexShader: `
+      varying vec3 vP, vC, vN;
+      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vC = modelMatrix[3].xyz; vN = normalize(modelMatrix[2].xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: SUN_GLSL + `
+      uniform sampler2D uMap; uniform vec3 uSpan; varying vec3 vP, vC, vN;
+      void main() {
+        vec3 p = vP - vC, L = sunDir(vC), V = normalize(cameraPosition - vP);
+        vec4 tex = texture2D(uMap, vec2((length(p) - uSpan.y) / (uSpan.z - uSpan.y), 0.5));
+        float b = dot(p, L), miss = length(p - b * L);
+        float lit = b < 0.0 ? smoothstep(uSpan.x * 0.985, uSpan.x * 1.015, miss) : 1.0;
+        float sameSide = step(0.0, dot(vN, L) * dot(vN, V));
+        float face = mix(0.30 * (1.0 - 0.6 * tex.a), 0.62, sameSide) + 0.35 * pow(max(dot(-V, L), 0.0), 6.0);
+        gl_FragColor = vec4(tex.rgb * tex.rgb * face * lit * SUN_RADIANCE * 0.8, tex.a);
+      }`,
+    side: THREE.DoubleSide, transparent: true, depthWrite: false,
+  }));
+  ring.rotation.x = -Math.PI / 2;
+  saturn.add(ring);
+  photo(HQ_CDN + '2k_saturn_ring_alpha.png').then((t) => { planetMap.value = t; });
+  return saturn;
 }
 
 function makeAsteroidBelt(n = 1500) {
@@ -406,7 +404,7 @@ function makeAsteroidBelt(n = 1500) {
     const inc = (Math.random() - 0.5) * 0.25;
     auVecToUnits([a * Math.cos(th), a * Math.sin(th), a * Math.sin(inc) * 0.5], v);
     pos.set([v.x, v.y, v.z], i * 3);
-    const l = 0.14 + Math.random() * 0.2;
+    const l = 0.05 + Math.random() * 0.09;
     col.set([l, l * 0.92, l * 0.82], i * 3);
   }
   const geo = new THREE.BufferGeometry();

@@ -1,9 +1,4 @@
-"""Classical elements <-> Cartesian state, and analytic Kepler propagation.
-
-SI units, radians; inertial frame with +Z along the reference-plane normal. Follows
-Curtis, *Orbital Mechanics for Engineering Students*, Algorithms 4.1/4.5. Elliptical
-orbits only (0 <= e < 1); hyperbolic transfers are handled by the Lambert solver.
-"""
+"""Classical elements <-> Cartesian state for elliptical orbits (Curtis Algorithms 4.1/4.5). SI units, radians."""
 
 from __future__ import annotations
 
@@ -21,16 +16,7 @@ _TWO_PI = 2.0 * math.pi
 
 @dataclass
 class OrbitalElements:
-    """Classical (Keplerian) orbital elements.
-
-    a:    semi-major axis (m, > 0 for ellipses)
-    e:    eccentricity (0 <= e < 1)
-    i:    inclination (rad, 0..pi)
-    raan: right ascension of the ascending node / longitude of node (rad, 0..2pi)
-    argp: argument of periapsis (rad, 0..2pi)
-    nu:   true anomaly (rad, 0..2pi)
-    epoch: optional seconds-since-reference tag carried through propagation
-    """
+    """Classical orbital elements in metres and radians; ``epoch`` in seconds."""
 
     a: float
     e: float
@@ -83,7 +69,7 @@ def solve_kepler(mean_anomaly: float, e: float, tol: float = 1e-12, max_iter: in
     if not math.isfinite(mean_anomaly):
         raise ValueError("mean_anomaly must be finite")
 
-    m = math.remainder(mean_anomaly, _TWO_PI)  # wrap to [-pi, pi] for fast convergence
+    m = math.remainder(mean_anomaly, _TWO_PI)
     # Danby's starter: biased toward apoapsis where curvature is worst.
     E = m + (0.85 * e if m >= 0 else -0.85 * e) if e > 0.8 else m + e * math.sin(m)
 
@@ -143,7 +129,6 @@ def elements_to_state(elements: OrbitalElements, mu: float) -> StateVector:
     p = a * (1.0 - e * e)
     r_mag = p / (1.0 + e * math.cos(nu))
 
-    # Perifocal (PQW) frame: periapsis along +P, motion toward +Q.
     r_pqw = r_mag * np.array([math.cos(nu), math.sin(nu), 0.0])
     v_pqw = math.sqrt(mu / p) * np.array([-math.sin(nu), e + math.cos(nu), 0.0])
 
@@ -157,11 +142,7 @@ def _clamp_unit(x: float) -> float:
 
 
 def state_to_elements(state: StateVector, mu: float) -> OrbitalElements:
-    """Inertial Cartesian state -> classical elements (Curtis Algorithm 4.1).
-
-    Singular cases follow the standard convention: circular -> argp = 0 with the
-    in-plane angle carried in nu; equatorial -> raan = 0.
-    """
+    """Cartesian state -> elements (Curtis Algorithm 4.1); undefined angles are zero."""
     _require_mu(mu)
     r_vec = np.asarray(state.r, dtype=float).reshape(3)
     v_vec = np.asarray(state.v, dtype=float).reshape(3)
@@ -176,13 +157,12 @@ def state_to_elements(state: StateVector, mu: float) -> OrbitalElements:
     if h == 0.0:
         raise ValueError("zero angular momentum (rectilinear motion has no orbital plane)")
 
-    n_vec = np.cross([0.0, 0.0, 1.0], h_vec)  # node vector (points to ascending node)
+    n_vec = np.cross([0.0, 0.0, 1.0], h_vec)
     n = float(np.linalg.norm(n_vec))
 
     e_vec = (np.cross(v_vec, h_vec) / mu) - (r_vec / r)
     e = float(np.linalg.norm(e_vec))
 
-    # Semi-major axis from the vis-viva / energy relation.
     energy = 0.5 * v * v - mu / r
     if abs(energy) < 1e-30:
         raise ValueError("parabolic state (zero specific energy) is not supported")
@@ -231,11 +211,7 @@ def state_to_elements(state: StateVector, mu: float) -> OrbitalElements:
 
 
 def propagate_kepler(elements: OrbitalElements, dt: float, mu: float) -> OrbitalElements:
-    """Advance elements by dt seconds along the unperturbed two-body orbit.
-
-    Analytic (nu -> M, advance by n*dt, re-solve Kepler): the exact two-body solution,
-    used as ground truth for the numerical propagator. Only nu and epoch change.
-    """
+    """Advance elements by dt seconds along the exact two-body orbit."""
     _require_mu(mu)
     _require_eccentricity(elements.e)
     _require_semi_major_axis(elements.a)

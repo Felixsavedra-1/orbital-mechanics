@@ -11,7 +11,7 @@
 
   --glass-tint: rgba(16, 18, 27, 0.36);
   --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.02) 55%, rgba(255, 255, 255, 0.035));
-  --glass-blur: blur(26px) saturate(175%) brightness(1.06);
+  --glass-blur: blur(12px) saturate(175%) brightness(1.06);
   --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(255, 255, 255, 0.04),
                   0 18px 50px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.25);
   --spring: cubic-bezier(0.22, 1.2, 0.36, 1);
@@ -22,13 +22,12 @@
   --top: max(14px, env(safe-area-inset-top));
 }
 
+body.daylight { --glass-tint: rgba(18, 14, 13, 0.68); }
 body { background: #000; overflow: hidden; color: var(--ink); font-family: var(--mono); -webkit-font-smoothing: antialiased; }
 canvas { display: block; }
 button { font: inherit; color: inherit; appearance: none; border: 0; background: none; cursor: pointer; }
 button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offset: 2px; }
 
-/* Liquid glass: translucent tint over a saturated blur, a specular rim that catches light
-   at the top-left and bottom-right, and a soft floating shadow. */
 .glass {
   position: absolute;
   background: var(--glass-sheen), var(--glass-tint);
@@ -62,7 +61,6 @@ button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offs
 }
 .card.on { opacity: 1; transform: none; pointer-events: auto; }
 
-/* Top bar */
 #topbar {
   top: var(--top); left: 16px; right: 16px;
   height: 56px;
@@ -111,7 +109,6 @@ button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offs
 }
 .tab:hover, .tab.active { color: #F2EDE2; }
 
-/* HUD */
 #hud {
   top: calc(var(--top) + 72px); left: 16px;
   display: flex; align-items: center; gap: 12px;
@@ -124,7 +121,6 @@ button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offs
 }
 #hud b { color: var(--ink); font: 600 13px/1 var(--disp); letter-spacing: 0.16em; }
 
-/* Cue caption: a floating island under the top bar */
 #status {
   top: calc(var(--top) + 72px); left: 50%;
   padding: 10px 22px;
@@ -163,7 +159,21 @@ button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offs
 @keyframes pop { from { opacity: 0; transform: scale(0.9); } }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
 
-/* Right panel */
+#telemetry {
+  top: calc(var(--top) + 118px); left: 16px;
+  width: 252px;
+  padding: 12px 16px 11px;
+  color: var(--ink-dim);
+  font: 10.5px/1.6 var(--mono);
+  z-index: 6;
+  pointer-events: none;
+  transform: translateX(-12px);
+}
+#telemetry.on { transform: none; }
+#telemetry canvas { width: 100%; height: 60px; margin-top: 8px; }
+#telemetry canvas[hidden] { display: none; }
+#telemetry .t-src { color: var(--ink-faint); font-size: 9px; opacity: 0.8; }
+
 #info-panel {
   top: calc(var(--top) + 72px); right: 16px;
   width: 300px;
@@ -207,27 +217,21 @@ button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offs
 #info-panel .step.active::before { background: var(--crimson); box-shadow: 0 0 10px var(--crimson); }
 #info-panel .step.active strong { color: var(--crimson); }
 
-#info-panel .telem {
-  position: sticky; top: -18px; z-index: 1;
-  margin: 0 0 12px; padding: 9px 12px 8px;
-  border-radius: 14px; background: rgba(20, 20, 25, 0.97); border: 1px solid var(--hair);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
-}
-#info-panel .t-head, #body-nav .sheet-h {
+#telemetry .t-head, #body-nav .sheet-h {
   display: flex; align-items: center; gap: 7px; margin-bottom: 5px;
   color: var(--ink-faint); font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase;
 }
-#info-panel .t-head i {
+#telemetry .t-head i {
   width: 6px; height: 6px; border-radius: 50%; background: var(--crimson); box-shadow: 0 0 8px var(--crimson);
   animation: live-pulse 1.6s ease-in-out infinite;
 }
 @keyframes live-pulse { 50% { opacity: 0.35; } }
-#info-panel .t-row { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
-#info-panel .t-row + .t-row { border-top: 1px solid var(--hair); }
-#info-panel .t-row span { color: var(--ink-faint); }
-#info-panel .t-row b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
-#info-panel .t-note { margin-top: 5px; color: var(--ink-faint); font-size: 9.5px; font-style: italic; }
-#info-panel .t-note:empty { display: none; }
+#telemetry .t-row { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+#telemetry .t-row + .t-row { border-top: 1px solid var(--hair); }
+#telemetry .t-row span { color: var(--ink-faint); }
+#telemetry .t-row b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+#telemetry .t-note { margin-top: 5px; color: var(--ink-faint); font-size: 9.5px; font-style: italic; }
+#telemetry .t-note:empty { display: none; }
 #info-panel .eq, #body-nav .eq {
   margin-top: 6px; padding: 6px 8px; border-radius: 8px;
   background: rgba(0, 0, 0, 0.25); color: var(--ink-dim); font-size: 10px; line-height: 1.55;
@@ -306,7 +310,6 @@ button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offs
 #info-panel .log div:first-child { color: var(--ink-dim); }
 #info-panel .log span { color: var(--ink-faint); margin-right: 8px; font-variant-numeric: tabular-nums; }
 
-/* Body picker + close-up sheet */
 #body-nav {
   top: calc(var(--top) + 72px); right: 16px;
   width: 240px;
@@ -341,7 +344,6 @@ button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offs
 #body-nav .sheet-h { margin: 12px 0 2px; }
 #body-nav .hint { margin-top: 10px; color: var(--ink-faint); font-size: 9.5px; }
 
-/* Bottom dock */
 #dock {
   bottom: max(16px, env(safe-area-inset-bottom)); left: 50%;
   transform: translateX(-50%);
@@ -385,6 +387,9 @@ button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offs
 }
 .chip:hover { color: var(--ink); }
 .chip.active { color: var(--ink); background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.cams { display: none; }
+body.mission .cams { display: flex; }
+.chip.held { opacity: 0.55; }
 #speedVal { min-width: 36px; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 input[type=range] {
@@ -407,7 +412,6 @@ input[type=range]::-webkit-slider-thumb {
 input[type=range]:active::-webkit-slider-thumb { transform: scale(1.18); }
 input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
 
-/* Mission controls */
 #mission-cta {
   bottom: max(16px, env(safe-area-inset-bottom)); left: 16px;
   display: none;
@@ -473,7 +477,6 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 #mission-bar .mb-btn:hover { color: var(--ink); background: rgba(255, 255, 255, 0.16); }
 #mission-bar .mb-btn:active { transform: scale(0.94); }
 
-/* Labels, tooltip, toast, shortcut sheet */
 #label-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
 #veil { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 4; }
 .plabel {
@@ -549,13 +552,16 @@ kbd {
 @media (max-width: 980px) {
   #topbar .brand-orbit { display: none; }
   #topbar { grid-template-columns: auto 1fr; }
-  #dock input#speed, #dock #speedVal { display: none; }
+  #dock input#speed, #dock .cams { display: none; }
+body.mission .cams { display: flex; }
+.chip.held { opacity: 0.55; }
+#speedVal { display: none; }
 }
 @media (max-width: 760px) {
   #topbar { left: 8px; right: 8px; height: 50px; padding-left: 16px; }
   #topbar .mark { font-size: 0.7rem; }
   .tab { padding: 8px 10px; font-size: 0.62rem; }
-  #hud { display: none; }
+  #hud, #telemetry { display: none; }
   #status { top: calc(var(--top) + 60px); max-width: calc(100vw - 24px); white-space: normal; }
   #info-panel {
     top: auto; bottom: 150px; left: 8px; right: 8px;
@@ -581,6 +587,10 @@ kbd {
   #status.cue b { font-size: 11px; }
   #status.cue span { display: none; }
   #toast { white-space: normal; width: calc(100vw - 32px); text-align: center; border-radius: 22px; }
+}
+
+@media (min-width: 721px) and (max-width: 1380px) {
+  #mission-cta { bottom: 84px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

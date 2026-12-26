@@ -2,7 +2,7 @@
   "name": "orbital-simulation-gif-capture",
   "version": "1.0.0",
   "private": true,
-  "description": "Captures an animated GIF from the Three.js solar system visualization",
+  "description": "Records the README GIFs from the dashboard",
   "scripts": {
     "capture": "node capture_gif.js",
     "capture:vr03": "node capture_vr03_gif.js",

@@ -4,12 +4,8 @@ const Jimp = require('jimp');
 const fs = require('fs');
 const path = require('path');
 
-// Renders the VR-03 orbit visual (vr03_orbit_capture.html) to a seamless looping
-// GIF for the README footer, same pipeline as capture_gif.js.
-
 const WIDTH = 512;
-const HEIGHT = 320;             // 256x160 @2x — the portfolio orbit card's native aspect (8:5)
-// Frame count and delay come from vr03_orbit_capture.html so the two files can't drift.
+const HEIGHT = 320;
 
 async function main() {
   console.log('Launching browser...');
@@ -18,14 +14,13 @@ async function main() {
   });
 
   const page = await browser.newPage();
-  // deviceScaleFactor: 2 captures the 256x160 card at 512x320, 1:1 with its backing store.
   await page.setViewport({ width: 360, height: 240, deviceScaleFactor: 2 });
 
   const htmlPath = path.resolve(__dirname, 'vr03_orbit_capture.html');
   await page.goto(`file://${htmlPath}`);
   await new Promise(r => setTimeout(r, 300));
 
-  const card = await page.$('#c');              // screenshot the bordered card, not the page
+  const card = await page.$('#c');
 
   const FRAMES = await page.evaluate(() => window.FRAME_COUNT);
   const FRAME_DELAY = await page.evaluate(() => window.FRAME_DELAY_MS);
@@ -46,12 +41,12 @@ async function main() {
   console.log('Encoding GIF...');
   const gif = new GifEncoder(WIDTH, HEIGHT, 'neuquant', true);
   gif.setDelay(FRAME_DELAY);
-  gif.setRepeat(0);   // loop forever
+  gif.setRepeat(0);
   gif.start();
 
   for (const buf of frames) {
     const img = await Jimp.read(buf);
-    img.resize(WIDTH, HEIGHT, Jimp.RESIZE_BICUBIC);   // 2x supersample -> 1x
+    img.resize(WIDTH, HEIGHT, Jimp.RESIZE_BICUBIC);
     gif.addFrame(img.bitmap.data);
   }
 

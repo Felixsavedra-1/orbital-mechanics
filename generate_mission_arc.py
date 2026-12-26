@@ -1,11 +1,4 @@
-"""Generate mission_arc.js — the real Earth->Mars 2026 transfer the dashboard animates.
-
-Reuses the launch-window grid from report.py so the dashboard and
-`python3 main.py --section mission` agree on the date. Positions are heliocentric
-ecliptic J2000 in AU; the JS side applies the scene's radial compression.
-
-Run:  python3 generate_mission_arc.py   ->   writes mission_arc.js
-"""
+"""Write mission_arc.js, the Earth-Mars transfer the dashboard animates (AU, ecliptic J2000)."""
 
 from __future__ import annotations
 
@@ -26,8 +19,8 @@ from astrodynamics.porkchop import TransferOpportunity, best_transfer
 from astrodynamics.state import StateVector, elements_to_state, propagate_kepler, state_to_elements
 
 _SECONDS_PER_DAY = 86400.0
-_ARC_SAMPLES = 200   # points along the transfer arc / planet tracks
-_RING_SAMPLES = 240  # points per full orbit ring
+_ARC_SAMPLES = 200
+_RING_SAMPLES = 240
 
 # Sidereal periods (days), used only to close the cosmetic orbit rings.
 _PERIOD_DAYS = {"Earth": 365.256, "Mars": 686.980}

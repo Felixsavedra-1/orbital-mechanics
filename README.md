@@ -1,245 +1,165 @@
 # Orbital Mechanics Engine
 
-![Orbital dashboard — Moon · Solar System · Mars views](dashboard.gif)
+![The solar system dashboard, flying from the full system to Saturn and then Earth](dashboard.gif)
 
 <p align="center">
-  <img src="moon-mission.gif" width="100%" alt="Moon mission plan — Starship lunar sequence: liftoff, orbital refueling, trans-lunar injection, lunar landing" />
-  <br><sub>Mission plan: Moon</sub>
-</p>
-
-<p align="center">
-  <img src="mars-mission.gif" width="100%" alt="Mars mission plan — Earth→Mars transfer: ascent, refueling, trans-Mars injection, cruise, Mars orbit insertion" />
-  <br><sub>Mission plan: Mars</sub>
-</p>
-
-> Physics-based orbital mechanics engine — 8 planets, real mission planning, and a live 3D visualization driven by the same data.
-
-<p align="center">
-  <a href="https://github.com/Felixsavedra-1/orbital-mechanics-simulator/actions/workflows/ci.yml"><img src="https://github.com/Felixsavedra-1/orbital-mechanics-simulator/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Felixsavedra-1/orbital-mechanics-simulator/actions/workflows/ci.yml"><img src="https://github.com/Felixsavedra-1/orbital-mechanics-simulator/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/tests-153%20passing-brightgreen.svg" alt="153 tests passing">
   <img src="https://img.shields.io/badge/python-3.12-blue.svg" alt="Python 3.12">
-  <img src="https://img.shields.io/badge/tests-139%20passing-brightgreen.svg" alt="139 tests passing">
-  <img src="https://img.shields.io/badge/core-zero%20dependencies-success.svg" alt="Zero-dependency core">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey.svg" alt="MIT license"></a>
 </p>
 
-A deterministic astrodynamics engine that computes orbital velocities, periods, transfer Δv, and real Earth→Mars launch windows from authoritative constants. The same JPL data drives an interactive Three.js dashboard, and a 139-test suite validates the physics against textbook worked examples and **live JPL Horizons** state vectors.
+<table>
+<tr>
+<td width="50%"><img src="moon-mission.gif" width="100%" alt="Moon mission: hot staging, tanker docking, trans-lunar injection, lunar approach and landing"></td>
+<td width="50%"><img src="mars-mission.gif" width="100%" alt="Mars mission: hot staging, lunar departure, cruise, depot docking, atmospheric entry and landing"></td>
+</tr>
+</table>
 
-## Highlights
+- **Real launch windows:** finds the 28 October 2026 departure to Mars, a 310-day flight.
+- **Simulated flight:** launch and landings account for gravity, thrust, fuel use and, where there is air, drag.
+- **Checked against NASA JPL data:** Earth's position is within about 1,300 km.
+- **Nothing to build:** the core engine needs only Python, and the dashboard opens in a browser.
 
-- **Validated against live JPL Horizons** — ephemeris accurate to ~1300 km (Earth); perturbed propagation to ~14 km/week.
-- **Real launch-window analysis** — universal-variable Lambert solver + porkchop grid search yield actual Earth→Mars departure dates, plus an impulsive injection/capture Δv budget.
-- **High-fidelity propagation** — adaptive DOP853 integrator with zonal gravity (J2–J6), a banded exponential atmosphere, solar radiation pressure, and third-body perturbations.
-- **Clean layered architecture** — a zero-dependency stdlib core with numpy/scipy imported lazily only for the high-fidelity layer.
-- **139 tests across 9 modules** — physics, schema contracts, Kepler round-trips, and conservation diagnostics, plus an interactive 3D Three.js dashboard.
-
-**Tech stack:** Python 3.12 · numpy · scipy · Three.js · unittest
-
-## Quickstart
-
-```bash
-git clone git@github.com:Felixsavedra-1/orbital-mechanics-simulator.git
-python3 main.py            # report engine — pure stdlib, no install
-open solar_system.html     # interactive 3D dashboard
-```
-
-The report engine is pure Python 3 standard library. The `astrodynamics/` high-fidelity layer adds numpy + scipy (`pip install -r requirements.txt`); it's imported lazily, so the default report needs no install.
-
----
-
-<details>
-<summary><b>What It Computes</b></summary>
-
-<br>
-
-**Report engine (stdlib):**
-- **Orbital velocity & period** — all 8 planets (JPL J2000.0 semi-major axes)
-- **Earth systems** — ISS and Moon velocity, period, and escape velocity
-- **Hohmann transfer Δv** — LEO→Moon and Earth→Mars maneuvers
-- **Vis-viva velocity** — elliptical orbit speed at any point
-- **Tsiolkovsky mass ratio** — propellant fraction from Δv and Isp
-- **RK4 two-body propagator** — numerical trajectory integration (`propagator.py`)
-
-**High-fidelity astrodynamics layer (`astrodynamics/`, numpy/scipy):**
-- **Full 6-element orbital state** — classical elements ↔ Cartesian, robust Kepler solver
-- **Lambert transfer design** — universal-variable two-point boundary-value solver
-- **Porkchop launch windows** — real departure dates from approximate JPL ephemerides, with an impulsive injection + capture Δv budget
-- **Perturbed propagation** — zonal gravity (J2–J6), banded exponential atmosphere, solar radiation pressure, and third-body on an adaptive DOP853 integrator
-- **Validated against JPL Horizons** — ephemeris to ~1300 km (Earth), propagation to ~14 km/week
-
-</details>
-
-<details>
-<summary><b>Fidelity &amp; Limitations</b></summary>
-
-<br>
-
-This is an **engineering-fidelity** astrodynamics engine, validated against textbook worked examples and live JPL Horizons vectors. It is deliberately **not** operational flight software — that bar is one of process and certification (DO-178C, NASA NPR 7150.2, independent V&V, real tracking-data pipelines), not code quality.
-
-**What is modeled:** two-body and perturbed dynamics with zonal gravity to degree 6 (J2–J6), a banded exponential atmosphere (Vallado Table 8-4), cannonball solar radiation pressure with a cylindrical shadow, third-body gravity, universal-variable Lambert targeting, porkchop launch-window search, and an impulsive injection/capture Δv budget. The mission Δv is **impulsive** — it excludes finite-burn and gravity losses, launch ascent, and entry/descent/landing.
-
-**Where higher fidelity would go next** (deliberately out of scope to keep the engine lightweight and dependency-light):
-
-- **Ephemerides** — JPL DE440 SPICE kernels for meter-level planetary positions (vs. the current Standish approximate model, ~sub-arcmin for the inner planets, 1800–2050).
-- **Gravity field** — full tesseral spherical-harmonic models (e.g. EGM2008 to 70×70+) beyond the zonal-only field here.
-- **Atmosphere** — NRLMSISE-00 / drag-temperature models driven by solar and geomagnetic indices.
-- **Navigation** — orbit determination (batch least-squares / Kalman filtering) over real tracking data.
-
-Each of these is data- or infrastructure-bound rather than a missing equation; they are the natural next tier for anyone extending the engine.
-
-</details>
-
-<details>
-<summary><b>3D Visualization</b></summary>
-
-<br>
+## Quick start
 
 ```bash
-open solar_system.html        # macOS
-xdg-open solar_system.html   # Linux
+git clone https://github.com/Felixsavedra-1/orbital-mechanics-simulator.git
+cd orbital-mechanics-simulator
+open solar_system.html     # 3D dashboard (or double-click the file)
+python3 main.py            # text report
 ```
 
-Or double-click `solar_system.html` in Finder. No build step or server needed; requires internet (Three.js and textures via CDN).
+The dashboard needs an internet connection to load Three.js and the planet textures.
 
-The animation mirrors the engine's data: planet positions come from the same Standish J2000 elements as `astrodynamics/ephemeris.py` (matched to 1e-13 AU), and the Mars transfer is the Lambert solution in `mission_arc.js`.
+## Details
 
-### Three tabbed views
+<details>
+<summary><b>Using the dashboard</b></summary>
 
-- **Solar System** `1` — all 8 planets at their real positions for today's date, on true Kepler ellipses with real axial tilts and the main asteroid belt. A sim clock runs the system forward. Click a planet or use the body picker to fly in and open its data sheet: the orbit at the sim date from the ephemeris (Sun and Earth distance, vis-viva speed, radio delay, a, e, i, perihelion/aphelion, sidereal and synodic period) and physical data from the NASA Planetary Fact Sheet.
-- **Moon** `2` — the Earth–Moon system with the ISS and a lunar landing site. Earth has a day/night terminator with city lights on the night side only. The ambient loop runs a full Starship lunar mission with live telemetry from a true-scale patched-conic model (mission time, altitude, speed, distance to the Moon, radio delay) and the governing equation for each step; **Mission Plan** steps through it: Super Heavy ascent with hot staging → parking orbit → tanker refueling → lead-angle trans-lunar injection (Δv 3.1 km/s) → translunar coast → braking flip and powered descent (Δv 2.7 km/s).
-- **Mars** `3` — an Earth → Moon → Mars campaign on the real 2026 launch window: ascent, LEO refueling, lunar staging and departure, trans-Mars injection, the 310-day heliocentric cruise, Mars orbit insertion and a depot rendezvous. The ambient loop flies lunar liftoff → TMI → cruise → entry, descent and landing on Mars, with live telemetry read off the Lambert arc (heliocentric speed, Sun/Earth/Mars distance, radio delay) and a hyperbolic approach into a modelled EDL profile.
+<br>
 
-In a mission plan, captions fire on the animation's own events (staging, hard capture, engine cutoff, touchdown). They are logged with mission-elapsed time next to a running Δv ledger, and the mission bar lets you jump to any phase.
+- **Solar System:** the planets at their real positions for today's date. Click one for its orbit and physical data.
+- **Moon:** launch, refueling, transfer and landing, in six phases.
+- **Mars:** a nine-phase mission by way of the Moon, on the 2026 launch window.
+
+On the Moon and Mars tabs, **Mission Plan** plays the full mission. The mission bar jumps between phases and exports the flight data as CSV or JSON.
 
 | Control | Action |
 |---|---|
-| Tabs | Switch view — click, keys `1`/`2`/`3`, or `←`/`→` |
-| Drag / right-drag | Orbit / pan camera |
-| Scroll or zoom slider | Zoom |
-| `Space` | Pause / resume |
-| Speed chips + slider | ½× – 6× |
-| `M` | Start the mission plan (Moon, Mars) |
-| `[` / `]` | Previous / next mission phase |
-| `?` | Shortcut sheet |
+| `1` `2` `3` or `←` `→` | Switch view |
+| Drag / right-drag | Orbit / shift framing |
+| Scroll | Zoom |
+| Double-click | Reset camera |
+| `C` | Next camera: Director, Chase, Side, Onboard, Free |
+| `Space` | Pause or resume |
+| `M` | Start the mission plan |
+| `[` `]` | Previous or next phase |
+| `?` | All shortcuts |
 
 </details>
 
 <details>
-<summary><b>Report Engine (CLI)</b></summary>
+<summary><b>Command-line reports</b></summary>
 
 <br>
 
 ```bash
-python3 main.py                                          # full report, text
-python3 main.py --section planets                        # one section
-python3 main.py --format json --output report.json       # machine-readable
-python3 main.py --format csv  --output report.csv
+python3 main.py --section planets
+python3 main.py --format json --output report.json
+
+pip install -r requirements.txt      # numpy and scipy, for the mission section
+python3 main.py --section mission    # Earth to Mars launch window
 ```
 
 | Flag | Options |
 |---|---|
 | `--section` | `all` · `planets` · `earth` · `concepts` · `mars-base` · `transfers` · `mission` |
 | `--format` | `text` · `json` · `csv` |
-| `--output` | file path — omit to print to stdout |
+| `--output` | File path. Prints to the terminal if omitted. |
 
-> `mission` runs a live Lambert/porkchop search (needs `numpy`/`scipy`); it is excluded from `all` so the default report stays stdlib-only.
-
-</details>
-
-<details>
-<summary><b>Architecture</b></summary>
-
-<br>
-
-```
-Report engine (pure stdlib)
-  calculations.py   orbital velocity, period, escape velocity, vis-viva, Hohmann, Tsiolkovsky
-  constants.py      G, AU, masses, MU_* parameters, J2, atmosphere model
-  data.py           planet and orbit datasets (JPL J2000.0)
-  propagator.py     RK4 two-body numerical integrator
-  report.py         record builder + text / JSON / CSV renderers
-  main.py           CLI entrypoint
-
-astrodynamics/ (high-fidelity layer, numpy/scipy)
-  state.py          orbital elements ↔ Cartesian state, Kepler solver
-  ephemeris.py      approximate JPL planetary positions + Julian-date utilities
-  lambert.py        universal-variable Lambert solver
-  porkchop.py       launch-window / Δv grid search
-  forces.py         J2, drag, third-body perturbations
-  integrators.py    scipy DOP853 adaptive propagation + conservation diagnostics
-
-solar_system.html   3D dashboard entry point (Three.js, CDN)
-web/                dashboard scripts, views and glass styles
-tests/              139 tests across 9 modules
-```
-
-**Data flow:** `main.py` → `render_report()` → renderer → `collect_records()` → section builders → `calculations.py` (or, for the `mission` section, the `astrodynamics/` layer)
+`all` leaves out `mission`, so the default report needs no installs.
 
 </details>
 
 <details>
-<summary><b>Physics Reference</b></summary>
+<summary><b>How it works</b></summary>
 
 <br>
 
-| Quantity | Formula | Unit |
-|---|---|---|
-| Orbital velocity | `v = √(GM / r)` | km/s |
-| Orbital period | `T = 2π √(r³ / GM)` | hours |
-| Escape velocity | `v_esc = √(2GM / r)` | km/s |
-| Vis-viva | `v = √(GM (2/r − 1/a))` | km/s |
-| Hohmann Δv | departure + arrival burns on transfer ellipse | km/s |
-| Tsiolkovsky | `m₀/m_f = exp(Δv / (I_sp · g₀))` | — |
-
-*G* = 6.67430 × 10⁻¹¹ m³ kg⁻¹ s⁻² (CODATA 2018) · *g₀* = 9.80665 m/s² (exact, BIPM)
-
-</details>
-
-<details>
-<summary><b>Data Sources</b></summary>
-
-<br>
-
-| Quantity | Source |
+| Part | Role |
 |---|---|
-| Gravitational constant *G* | CODATA 2018 |
-| Astronomical unit | IAU 2012 Resolution B2 |
-| Solar mass | IAU 2015 Resolution B3 |
-| Earth mass, radius, ISS altitude | NASA fact sheets (2024) |
-| Planetary semi-major axes | JPL Horizons, epoch J2000.0 |
-| Moon orbital radius | NASA Moon fact sheet (2024) |
+| `main.py`, `report.py` | Command line and report output |
+| `calculations.py`, `propagator.py` | Orbit formulas and a simple numerical integrator |
+| `constants.py`, `data.py` | Physical constants and orbit data |
+| `astrodynamics/` | Launch windows, perturbed orbits and powered flight (numpy, scipy) |
+| `generate_*.py` | Write the data files the dashboard reads |
+| `solar_system.html`, `web/` | 3D dashboard (Three.js) |
+
+Python solves the Mars transfer, the ascent and the landings, and saves them as data files. The dashboard plays those files back, so the ship and its telemetry come from the same numbers.
 
 </details>
 
 <details>
-<summary><b>Assumptions</b></summary>
+<summary><b>Physics and sources</b></summary>
 
 <br>
 
-**Report engine** (the stdlib sections):
-- Circular orbit approximation — eccentricity and perturbations ignored
-- Moon radius is the semi-major axis; actual range 356,500–406,700 km (e ≈ 0.0549)
-- ISS altitude is a 2024-Q1 mean; decays ~2 km/year without reboosts
-- Earth-Mars midpoint uses perihelion/aphelion heuristic, not a conjunction distance
+| Quantity | Method |
+|---|---|
+| Orbital velocity | `v = √(GM / r)` |
+| Orbital period | `T = 2π √(r³ / GM)` |
+| Escape velocity | `v = √(2GM / r)` |
+| Speed on an ellipse | `v = √(GM (2/r − 1/a))` |
+| Propellant mass ratio | `m₀/m = exp(Δv / (Isp · g₀))` |
+| Launch window | Lambert solver over a grid of departure dates and flight times |
+| Perturbed orbits | DOP853 integration with J2–J6 gravity, drag, solar pressure and third bodies |
+| Launch and landing | DOP853 integration of thrust, gravity, drag, lift and mass flow |
 
-**High-fidelity layer** (`astrodynamics/`, the `mission` section) — these assumptions are lifted:
-- Full elliptical 6-element state; J2, drag, and third-body perturbations modeled
-- Planetary positions from the JPL approximate-ephemeris table (Standish, valid 1800–2050)
-- Single-revolution Lambert transfers; the exponential atmosphere is coarse (not NRLMSISE)
-- Launch-window Δv is reported as total v∞ (a first-order proxy excluding launch/capture burns)
+| Data | Source |
+|---|---|
+| Gravitational constant | CODATA 2018 |
+| Astronomical unit, solar mass | IAU 2012 B2, IAU 2015 B3 |
+| Planet positions | JPL approximate elements (Standish), 1800–2050 |
+| Planet, Earth and Moon data | NASA fact sheets |
+| Planet textures | [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), three.js and threex.planets |
+| Stars | Hipparcos catalogue, via d3-celestial (BSD-3-Clause) |
 
 </details>
 
 <details>
-<summary><b>Testing</b></summary>
+<summary><b>Accuracy and limits</b></summary>
+
+<br>
+
+Compared with JPL Horizons on 1 January 2027:
+
+| Check | Difference |
+|---|---|
+| Earth position | about 1,300 km |
+| Mars position | about 10,300 km |
+| Earth's orbit propagated for 7 days | about 14 km |
+
+- The default report treats orbits as circular. The `mission` section uses full elliptical orbits.
+- Mission Δv assumes instant burns. It leaves out launch, landing and gravity losses.
+- Launch and landing are simulated in two dimensions, without wind, heating or engine transients.
+- Starship figures are published or estimated values, not SpaceX data.
+- Orbital scenes compress size, distance and time to fit the screen. Telemetry shows true-scale values.
+- This is not flight software.
+
+</details>
+
+<details>
+<summary><b>Tests</b></summary>
 
 <br>
 
 ```bash
-pip install -r requirements.txt           # numpy/scipy for the astrodynamics tests
-python3 -m unittest discover -s tests      # 139 tests
-python3 -m unittest tests.test_calculations
+pip install -r requirements.txt
+python3 -m unittest discover -s tests
 ```
 
-Covers: physics functions · invalid input rejection · data integrity · JSON schema contract · CSV format · record counts · full pipeline · CLI routing · RK4 propagator · orbital-element round-trips · Kepler solver · Lambert (Curtis Ex. 5.2) · ephemeris & propagation **vs live JPL Horizons** · J2 nodal regression vs the secular rate · energy/momentum conservation.
+153 tests cover the formulas, report formats, orbit solvers and powered flight. Results are compared with textbook examples (Curtis) and saved JPL Horizons vectors.
 
 </details>
 

@@ -1,7 +1,4 @@
-"""Lambert two-point boundary-value solver, universal-variable formulation
-(Bate-Mueller-White; Curtis Algorithm 5.2). Single-revolution transfers only;
-validated against Curtis Example 5.2.
-"""
+"""Single-revolution universal-variable Lambert solver (Curtis Algorithm 5.2)."""
 
 from __future__ import annotations
 
@@ -14,7 +11,6 @@ _TWO_PI = 2.0 * math.pi
 
 
 def _stumpff_c(z: float) -> float:
-    # Series-stabilized near z = 0.
     if z > 1e-6:
         sz = math.sqrt(z)
         return (1.0 - math.cos(sz)) / z
@@ -43,11 +39,7 @@ def solve_lambert(
     tol: float = 1e-9,
     max_iter: int = 200,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Velocities (v1, v2) in m/s at r1 and r2 (m) on the transfer orbit for the given
-    time of flight (s) about a body with gravitational parameter mu (m^3/s^2).
-
-    Raises ValueError for singular geometry (0/180 degree transfer) or non-convergence.
-    """
+    """Return (v1, v2) in m/s; raise ValueError on singular geometry or non-convergence."""
     r1 = np.asarray(r1, dtype=float).reshape(3)
     r2 = np.asarray(r2, dtype=float).reshape(3)
     if not math.isfinite(tof) or tof <= 0.0:
@@ -63,7 +55,6 @@ def solve_lambert(
     cross = np.cross(r1, r2)
     cos_dnu = max(-1.0, min(1.0, float(np.dot(r1, r2)) / (R1 * R2)))
     dnu = math.acos(cos_dnu)
-    # Resolve the transfer direction from the sign of the orbit normal's z-component.
     if prograde:
         if cross[2] < 0.0:
             dnu = _TWO_PI - dnu
@@ -116,7 +107,7 @@ def solve_lambert(
         raise ValueError(f"Lambert solver did not converge in {max_iter} iterations")
 
     y = y_of(z)
-    f = 1.0 - y / R1            # Lagrange coefficients
+    f = 1.0 - y / R1
     g = A * math.sqrt(y / mu)
     g_dot = 1.0 - y / R2
 

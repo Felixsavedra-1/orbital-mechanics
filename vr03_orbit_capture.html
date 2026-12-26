@@ -4,9 +4,6 @@
 <meta charset="UTF-8" />
 <title>VR-03 — orbit visual capture harness</title>
 <style>
-  /* Mirrors the portfolio card exactly (Downloads/index.html .plot-canvas):
-     scene drawn in logical 256x160, backing store 2x (512x320) for crisp
-     supersampling, with the same gradient panel + thin border. */
   html,body{margin:0;background:#0A0A0B;}
   #stage{width:256px;height:160px;}
   #c{
@@ -19,33 +16,14 @@
 <body>
 <div id="stage"><canvas id="c" width="512" height="320"></canvas></div>
 <script>
-// ---------------------------------------------------------------------------
-// VR-03 orbit visual — copied verbatim from the Vedra Research site
-// (index.html drawOrbit + helpers) so the README GIF is pixel-faithful to the
-// project's thumbnail on the company website. drawOrbit itself is unchanged; the
-// only adaptation is how it's driven for the capture loop:
-//   * the site increments `t += 0.011` per rAF tick; assuming 60fps that's
-//     SITE_T_RATE = 0.011*60 = 0.66 t-units/real-second, which gives the real
-//     rates of `phi` (whole-scene rotation) and `tau` (spacecraft transit
-//     fraction) below;
-//   * looping a full `phi` revolution (~79s of real site time) at a real frame
-//     rate would need ~1600 frames, so instead the loop is exactly one
-//     spacecraft transit (TRANSITS_PER_LOOP) — perfectly seamless for `tau`,
-//     smooth at GIF_FPS, and light. `phi` does NOT return to its start value at
-//     the loop point (it's a slow rotation, so this reads as a small scene cut
-//     rather than broken motion) — an intentional trade-off for a short, fluid
-//     loop over an exactly-seamless but glacial 79s one;
-//   * the scene is drawn in the site's native 256x160 logical space (ctx
-//     scaled 2x onto a 512x320 backing) so body sizes stay portfolio-true.
-// ---------------------------------------------------------------------------
 var GOLD='178,58,58', CRIM='178,58,58', GREY='140,140,147', BONE='#E8E3D6', BONE_RGB='232,227,214';
-var PHI0=0.6;       // base orientation (the site's own phi offset): Mars upper-left, Earth lower-right
+var PHI0=0.6;
 
-var SITE_T_RATE=0.011*60;          // t-units/real-second, assuming the site runs rAF at 60fps
-var PHI_RATE=0.12*SITE_T_RATE;     // rad/real-second (site's phi = t*0.12 + 0.6)
-var TAU_RATE=0.22*SITE_T_RATE;     // transit-cycles/real-second (site's tau = t*0.22 % 1)
+var SITE_T_RATE=0.011*60;
+var PHI_RATE=0.12*SITE_T_RATE;
+var TAU_RATE=0.22*SITE_T_RATE;
 
-var TRANSITS_PER_LOOP=1;           // one full spacecraft transit per GIF loop
+var TRANSITS_PER_LOOP=1;
 var GIF_FPS=24;
 var LOOP_SECONDS=TRANSITS_PER_LOOP/TAU_RATE;
 window.FRAME_COUNT=Math.round(LOOP_SECONDS*GIF_FPS);
@@ -76,27 +54,21 @@ function tail(ctx,pts,rgb,maxA,maxW){
 
 function drawOrbit(ctx,W,H,phi,tau){
   grid(ctx,W,H);
-  var cx=W*0.5, cy=H*0.5, UX=W*0.30, UY=H*0.30;   // screen length of Earth's orbit radius
-  var k=1.524;                                      // real Mars/Earth semi-major axis ratio
-  var e=(k-1)/(k+1), p=1*(1+e);                     // transfer ellipse, Sun at focus, perihelion=Earth
+  var cx=W*0.5, cy=H*0.5, UX=W*0.30, UY=H*0.30;
+  var k=1.524;
+  var e=(k-1)/(k+1), p=1*(1+e);
   function sx(nx){return cx+nx*UX;} function sy(ny){return cy+ny*UY;}
-  // orbits
   ctx.beginPath();ctx.ellipse(cx,cy,UX,UY,0,0,Math.PI*2);ctx.strokeStyle='rgba('+GREY+',0.30)';ctx.lineWidth=1;ctx.stroke();
   ctx.beginPath();ctx.ellipse(cx,cy,k*UX,k*UY,0,0,Math.PI*2);ctx.strokeStyle='rgba('+GREY+',0.20)';ctx.lineWidth=1;ctx.stroke();
-  // Sun at focus
   glow(ctx,cx,cy,18,GOLD,0.5); dot(ctx,cx,cy,3,'rgba('+GOLD+',0.95)'); ring(ctx,cx,cy,6,'rgba('+GOLD+',0.28)');
-  // planned transfer trajectory (dashed arc, perihelion at Earth -> aphelion at Mars)
   ctx.save();ctx.setLineDash([4,4]);ctx.beginPath();
   for(var i=0;i<=90;i++){var nu=i/90*Math.PI,r=p/(1+e*Math.cos(nu)),L=phi+nu;
     var X=sx(r*Math.cos(L)),Y=sy(r*Math.sin(L));if(i===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);}
   ctx.strokeStyle='rgba('+GOLD+',0.30)';ctx.lineWidth=1.1;ctx.stroke();ctx.restore();
-  // Earth at departure node
   var eX=sx(Math.cos(phi)),eY=sy(Math.sin(phi));
   glow(ctx,eX,eY,7,BONE_RGB,0.45); dot(ctx,eX,eY,2.6,BONE); ring(ctx,eX,eY,5,'rgba(232,227,214,0.30)');
-  // Mars at arrival node
   var mX=sx(-k*Math.cos(phi)),mY=sy(-k*Math.sin(phi));
   glow(ctx,mX,mY,9,GOLD,0.55); dot(ctx,mX,mY,2.8,'rgba('+GOLD+',0.95)'); ring(ctx,mX,mY,5.5,'rgba('+GOLD+',0.30)');
-  // spacecraft in transit — tau is the transit fraction (0..1), driven externally
   var nu=tau*Math.PI;
   var env=Math.min(1,Math.min(tau,1-tau)/0.08); if(env<0)env=0;
   var pts=[];
@@ -111,13 +83,8 @@ function drawOrbit(ctx,W,H,phi,tau){
 
 var stage=document.getElementById('c');
 var ctx=stage.getContext('2d');
-ctx.scale(2,2);   // backing 512x320, scene drawn in logical 256x160 (portfolio-native)
+ctx.scale(2,2);
 
-// Render frame i, i in [0, FRAME_COUNT). tReal is real elapsed seconds at GIF_FPS,
-// so phi/tau match the site's actual real-time pace exactly. tau completes exactly
-// TRANSITS_PER_LOOP cycles over the loop (seamless); phi does not wrap (see header
-// comment). clearRect (not a solid fill) lets the CSS gradient panel show through,
-// matching the portfolio card. Called by the puppeteer capture script.
 window.renderFrame=function(i){
   var tReal=i/GIF_FPS;
   var phi=PHI0+PHI_RATE*tReal;
@@ -126,7 +93,6 @@ window.renderFrame=function(i){
   drawOrbit(ctx,256,160,phi,tau);
 };
 
-// Initial frame so a plain open shows something.
 window.renderFrame(0);
 </script>
 </body>

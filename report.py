@@ -84,7 +84,7 @@ def _body_orbit_records(section: str, bodies: list[OrbitalBody]) -> list[MetricR
             section=section,
             label=f"{body.name} orbital period",
             value=period_value,
-            value_num=round(period_hours, 4),  # always hours for machine use
+            value_num=round(period_hours, 4),
             unit=period_unit,
             note=body.body_type,
         ))
@@ -152,11 +152,7 @@ _MISSION_TOF_DAYS = [100.0 + 10.0 * k for k in range(27)]
 
 
 def _mission_records() -> list[MetricRecord]:
-    """Solve the optimal Earth->Mars transfer over the fixed launch-window grid.
-
-    The astrodynamics layer (numpy/scipy) is imported lazily so the default
-    report path stays pure stdlib.
-    """
+    """Optimal Earth-Mars transfer; imports numpy/scipy lazily to keep the default report stdlib-only."""
     from astrodynamics.ephemeris import datetime_to_jd, jd_to_datetime
     from astrodynamics.mission_design import mission_delta_v
     from astrodynamics.porkchop import best_transfer

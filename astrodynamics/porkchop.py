@@ -1,7 +1,4 @@
-"""Porkchop launch-window search: for each (departure date, time-of-flight) cell,
-solve Lambert between ephemeris positions and difference the transfer velocities
-against the planet velocities for the hyperbolic excess speeds (C3 = v_inf_depart^2).
-"""
+"""Launch-window search over departure date and time of flight."""
 
 from __future__ import annotations
 
@@ -25,10 +22,10 @@ class TransferOpportunity:
     departure_jd: float
     arrival_jd: float
     tof_days: float
-    c3_km2_s2: float          # departure launch energy, (km/s)^2
-    v_inf_depart_km_s: float  # hyperbolic excess at departure
-    v_inf_arrive_km_s: float  # hyperbolic excess at arrival
-    total_v_inf_km_s: float   # departure + arrival, first-order delta-v proxy
+    c3_km2_s2: float
+    v_inf_depart_km_s: float
+    v_inf_arrive_km_s: float
+    total_v_inf_km_s: float
 
 
 def solve_transfer(
@@ -49,7 +46,7 @@ def solve_transfer(
 
     v1, v2 = solve_lambert(dep.r, arr.r, tof_days * _SECONDS_PER_DAY, mu, prograde)
 
-    v_inf_dep = float(np.linalg.norm(v1 - dep.v)) / 1000.0  # km/s
+    v_inf_dep = float(np.linalg.norm(v1 - dep.v)) / 1000.0
     v_inf_arr = float(np.linalg.norm(v2 - arr.v)) / 1000.0
     return TransferOpportunity(
         departure_jd=departure_jd,
@@ -70,10 +67,7 @@ def best_transfer(
     mu: float = MU_SUN,
     prograde: bool = True,
 ) -> TransferOpportunity:
-    """Minimum total-v_infinity transfer over a (departure date x flight time) grid.
-
-    Cells whose Lambert geometry is singular or fails to converge are skipped.
-    """
+    """Minimum total v-infinity transfer over the grid, skipping singular cells."""
     best: TransferOpportunity | None = None
     for dep_jd in departure_jds:
         for tof in tof_days_grid:

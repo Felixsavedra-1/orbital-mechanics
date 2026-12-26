@@ -1,19 +1,7 @@
-"""Validation against JPL Horizons ground-truth state vectors.
+"""Validation against saved JPL Horizons state vectors.
 
-This is the credibility capstone: the approximate ephemeris and the numerical propagator
-are checked against authoritative NASA/JPL Horizons data, not just against themselves.
-
-Reference vectors were retrieved from the JPL Horizons API
-(https://ssd.jpl.nasa.gov/api/horizons.api) with:
-    EPHEM_TYPE=VECTORS, CENTER='500@10' (Sun), REF_PLANE=ECLIPTIC, REF_SYSTEM=J2000,
-    VEC_TABLE=2, OUT_UNITS=KM-S
-for the Earth-Moon barycenter (COMMAND='3', matching the Standish 'Earth' row) and the
-Mars barycenter (COMMAND='4'). Units below are SI (m, m/s).
-
-Tolerances are set with margin above the observed errors and documented inline. The
-Standish approximate ephemeris is sub-arcsecond-to-arcsecond here (~1300 km Earth,
-~10000 km Mars at 1-1.5 AU); the two-body propagator tracks real Earth motion to ~14 km
-over a week, the residual being the planetary perturbations a two-body model omits.
+https://ssd.jpl.nasa.gov/api/horizons.api with EPHEM_TYPE=VECTORS, CENTER='500@10',
+REF_PLANE=ECLIPTIC, REF_SYSTEM=J2000, VEC_TABLE=2, OUT_UNITS=KM-S.
 """
 
 import unittest
@@ -67,8 +55,6 @@ class TestEphemerisAgainstHorizons(unittest.TestCase):
 
 class TestPropagatorAgainstHorizons(unittest.TestCase):
     def test_two_body_tracks_real_earth_over_a_week(self):
-        # Seed the propagator with the real Horizons state and integrate 7 days under
-        # Sun point-mass gravity; compare to the real state a week later.
         r0 = _HORIZONS["Earth"]["r"]
         v0 = _HORIZONS["Earth"]["v"]
         dt = (_JD_EPOCH_PLUS_7 - _JD_EPOCH) * _DAY

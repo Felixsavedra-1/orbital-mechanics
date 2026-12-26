@@ -1,6 +1,5 @@
 'use strict';
 
-// Display data; orbital truth is the Standish table below (mirrors astrodynamics/ephemeris.py).
 const EPHEMERIS = {
   planets: [
     { name: 'Mercury', radius: 1.0, color: 0xaaaaaa, kind: 'rocky', tilt: 0.03,  dayH: 1407.6 },
@@ -58,7 +57,6 @@ function elementsAt(name, jd) {
   return { a, e, I: I * DEG, L: L * DEG, varpi: w * DEG, node: O * DEG };
 }
 
-// Heliocentric ecliptic J2000 position (AU) for eccentric anomaly E.
 function _orbitXYZ({ a, e, I, varpi, node }, E) {
   const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
   const w = varpi - node, cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(node), sO = Math.sin(node);
@@ -82,11 +80,11 @@ function orbitAU(name, jd, n = 360) {
   return Array.from({ length: n }, (_, i) => _orbitXYZ(el, (i / n) * 2 * Math.PI));
 }
 
-// Compressed heliocentric scale so distant planets stay in frame; direction is preserved.
+// Ecliptic (x, y, z) → scene (x, z, −y).
 const auToUnits = (au) => Math.pow(au, 0.52) * 65;
 const auVecToUnits = ([x, y, z], out = new THREE.Vector3()) => {
   const r = Math.hypot(x, y, z), s = r ? auToUnits(r) / r : 0;
-  return out.set(x * s, z * s, y * s);
+  return out.set(x * s, z * s, -y * s);
 };
 
 const simClock = {
@@ -97,11 +95,9 @@ const simClock = {
     if (this.jd >= JD_MAX) this.jd = JD_MIN + (this.jd - JD_MAX);
     if (this.jd < JD_MIN) this.jd = JD_MAX - (JD_MIN - this.jd);
   },
-  today() { this.jd = jdFromDate(new Date()); },
 };
 
-// Display spin: real day lengths, compressed so slow rotators still visibly turn.
-const spinRate = (dayH) => 0.4 * Math.pow(24 / dayH, 0.35);
+const spinRate = (dayH) => 0.16 * Math.pow(24 / dayH, 0.35);
 
 const BODY_FACTS = {
   Sun: {

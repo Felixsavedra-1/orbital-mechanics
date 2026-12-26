@@ -22,16 +22,13 @@ _TWO_PI = 2.0 * math.pi
 
 class TestKeplerSolver(unittest.TestCase):
     def test_circular_returns_mean_anomaly(self):
-        # e = 0 makes Kepler's equation E = M.
         for m in (0.0, 0.5, math.pi, 4.0):
             self.assertAlmostEqual(solve_kepler(m, 0.0), m % _TWO_PI, places=12)
 
     def test_satisfies_keplers_equation(self):
-        # E - e*sin(E) must reproduce the input mean anomaly across the elliptical range.
         for e in (0.0, 0.1, 0.5, 0.9, 0.99):
             for m in np.linspace(-math.pi, math.pi, 9):
                 E = solve_kepler(m, e)
-                # Compare modulo 2pi: +pi and -pi are the same anomaly, opposite wrap.
                 residual = math.remainder((E - e * math.sin(E)) - m, _TWO_PI)
                 self.assertAlmostEqual(residual, 0.0, places=10)
 
@@ -68,7 +65,6 @@ class TestElementsStateRoundTrip(unittest.TestCase):
         self.assertAlmostEqual(got.nu, want.nu, places=places)
 
     def test_canonical_round_trip(self):
-        # A generic, non-singular orbit (inclined, eccentric) recovers exactly.
         elements = OrbitalElements(
             a=7.0e6, e=0.05, i=math.radians(45.0),
             raan=math.radians(60.0), argp=math.radians(30.0), nu=math.radians(120.0),
@@ -94,13 +90,12 @@ class TestElementsStateRoundTrip(unittest.TestCase):
 class TestStateToElementsTextbook(unittest.TestCase):
     def test_curtis_example_4_3(self):
         # Curtis, Orbital Mechanics for Engineering Students, Example 4.3.
-        # mu = 398600 km^3/s^2; r, v in km and km/s. Published results below.
         mu = 398600e9  # the textbook's mu, in SI
         r = np.array([-6045.0, -3490.0, 2500.0]) * 1000.0
         v = np.array([-3.457, 6.618, 2.533]) * 1000.0
         coe = state_to_elements(StateVector(r, v), mu)
 
-        self.assertAlmostEqual(coe.a / 1000.0, 8788.0, delta=1.0)         # km
+        self.assertAlmostEqual(coe.a / 1000.0, 8788.0, delta=1.0)
         self.assertAlmostEqual(coe.e, 0.1712, places=4)
         self.assertAlmostEqual(math.degrees(coe.i), 153.2, delta=0.1)
         self.assertAlmostEqual(math.degrees(coe.raan), 255.3, delta=0.1)
@@ -110,7 +105,6 @@ class TestStateToElementsTextbook(unittest.TestCase):
 
 class TestSingularCases(unittest.TestCase):
     def test_circular_equatorial(self):
-        # e=0, i=0: argp and raan undefined -> 0; in-plane angle carried in nu.
         elements = OrbitalElements(a=7.0e6, e=0.0, i=0.0, raan=0.0, argp=0.0, nu=math.radians(75.0))
         recovered = state_to_elements(elements_to_state(elements, MU_EARTH), MU_EARTH)
         self.assertAlmostEqual(recovered.e, 0.0, places=9)
@@ -118,7 +112,6 @@ class TestSingularCases(unittest.TestCase):
         self.assertAlmostEqual(recovered.nu, math.radians(75.0), places=6)
 
     def test_circular_inclined(self):
-        # e=0, i!=0: nu carries the argument of latitude (node -> position).
         elements = OrbitalElements(
             a=7.0e6, e=0.0, i=math.radians(50.0), raan=math.radians(40.0), argp=0.0, nu=math.radians(100.0)
         )
@@ -136,9 +129,7 @@ class TestConsistencyWithRootEngine(unittest.TestCase):
         radius = 7.0e6
         elements = OrbitalElements(a=radius, e=0.0, i=0.0, raan=0.0, argp=0.0, nu=0.0)
         state = elements_to_state(elements, MU_EARTH)
-        # calculate_orbital_velocity uses G*M; convert its km/s result to m/s for comparison.
         expected_ms = calculate_orbital_velocity(radius, EARTH_MASS) * 1000.0
-        # MU_EARTH and G*EARTH_MASS differ at the ~1e-4 level, so compare with a loose rel tol.
         self.assertAlmostEqual(state.v_mag / expected_ms, 1.0, places=3)
 
     def test_full_period_returns_to_start(self):
@@ -147,7 +138,6 @@ class TestConsistencyWithRootEngine(unittest.TestCase):
                                    raan=0.0, argp=0.0, nu=math.radians(10.0))
         period_s = calculate_orbital_period(radius, EARTH_MASS) * 3600.0
         advanced = propagate_kepler(elements, period_s, MU_EARTH)
-        # One full period returns to the same true anomaly (mod 2pi).
         diff = (advanced.nu - elements.nu) % _TWO_PI
         self.assertTrue(min(diff, _TWO_PI - diff) < 1e-3, f"nu drift {diff}")
 

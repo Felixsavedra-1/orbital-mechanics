@@ -4,7 +4,6 @@ const $ = (s) => document.querySelector(s);
 const panelEl = $('#info-panel'), statusEl = $('#status'), hudEl = $('#hud');
 const labelLayer = $('#label-layer'), tipEl = $('#tip'), veilEl = $('#veil');
 
-// Full-frame fade, driven per frame from scene time.
 const veil = {
   a: 0,
   set(a) {
@@ -22,13 +21,11 @@ const panel = {
     this.html = html;
     if (html) panelEl.innerHTML = html;
     panelEl.classList.toggle('on', !!html);
-    const a = panelEl.querySelector('.step.active'), pin = panelEl.querySelector('.telem');
-    panelEl.scrollTop = a && a.offsetTop + a.offsetHeight + 16 > panelEl.clientHeight
-      ? a.offsetTop - (pin ? pin.offsetHeight + 12 : 0) - 6 : 0;
+    const a = panelEl.querySelector('.step.active');
+    panelEl.scrollTop = a && a.offsetTop + a.offsetHeight + 16 > panelEl.clientHeight ? a.offsetTop - 6 : 0;
   },
 };
 
-// Persistent ambient captions, overridden for a few seconds by timed mission cues.
 const caption = {
   html: '', queued: '', timer: 0,
   set(html) {
@@ -52,9 +49,8 @@ const caption = {
   },
 };
 
-// Mission steps; the active one shows its governing equation. Optional live telemetry and sources.
-const stepsPanel = (title, sub, steps, active, { telem = null, src = '' } = {}) =>
-  `<h4>${title}</h4><div class="sub">${sub}</div>` + (telem ? telemBlock(telem) : '') +
+const stepsPanel = (title, sub, steps, active, src) =>
+  `<h4>${title}</h4><div class="sub">${sub}</div>` +
   steps.map(([t, s, d, dv, eq], i) =>
     `<div class="step${i === active ? ' active' : ''}"><strong>${t}</strong><em>${s}</em><div class="d">${d}</div>` +
     (dv ? `<span class="dv">${dv}</span>` : '') + (eq && i === active ? `<div class="eq">${eq}</div>` : '') + '</div>').join('') +
@@ -168,35 +164,24 @@ for (const c of speedChips) c.addEventListener('click', () => { speedInput.value
 playBtn.addEventListener('click', () => playback.toggle());
 syncSpeedUI();
 
-// Zoom is log-mapped across the live [minDistance, maxDistance] band; wheel/pinch also work.
 const zoomInput = $('#zoom');
-const distFromSlider = (z) => controls.maxDistance * Math.pow(controls.minDistance / controls.maxDistance, z);
-const sliderFromDist = (d) => {
-  const min = controls.minDistance, max = controls.maxDistance;
-  return max <= min ? 0.5 : clamp01(Math.log(d / max) / Math.log(min / max));
-};
-function userZoomed() {
-  if (!manager.follow) return;
-  manager.follow.ease = null;
-  manager.userZoomed = true;
-}
-function applyZoom(z) {
-  userZoomed();
-  zoomInput.value = z;
-  _v0.subVectors(camera.position, controls.target);
-  const cur = _v0.length();
-  if (cur > 1e-6) camera.position.copy(controls.target).addScaledVector(_v0, distFromSlider(z) / cur);
-  controls.update();
-}
-zoomInput.addEventListener('input', () => applyZoom(parseFloat(zoomInput.value)));
-$('#zoom-in').addEventListener('click', () => applyZoom(Math.min(1, parseFloat(zoomInput.value) + 0.08)));
-$('#zoom-out').addEventListener('click', () => applyZoom(Math.max(0, parseFloat(zoomInput.value) - 0.08)));
-renderer.domElement.addEventListener('wheel', userZoomed, { passive: true });
+zoomInput.addEventListener('input', () => { rig.zoom = parseFloat(zoomInput.value); });
+$('#zoom-in').addEventListener('click', () => { rig.zoom += 0.06; });
+$('#zoom-out').addEventListener('click', () => { rig.zoom -= 0.06; });
 function syncZoomSlider() {
-  const z = sliderFromDist(camera.position.distanceTo(controls.target));
-  zoomInput.value = z;
-  zoomInput.style.setProperty('--fill', (z * 100).toFixed(1) + '%');
+  if (document.activeElement !== zoomInput) zoomInput.value = rig.zoom;
+  zoomInput.style.setProperty('--fill', (rig.zoom * 100).toFixed(1) + '%');
 }
+
+const camButtons = [...document.querySelectorAll('[data-cam]')];
+for (const b of camButtons) b.addEventListener('click', () => { rig.held = false; rig.setMode(b.dataset.cam); b.blur(); });
+rig.onChange = () => {
+  for (const b of camButtons) {
+    b.classList.toggle('active', b.dataset.cam === rig.mode);
+    b.classList.toggle('held', b.dataset.cam === rig.mode && rig.held && rig.mode !== 'free');
+  }
+};
+rig.onChange();
 
 const tabEls = [...document.querySelectorAll('.tab')];
 const tabThumb = $('#tabs .seg-thumb');

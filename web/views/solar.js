@@ -4,19 +4,19 @@ const LIGHT_MIN_PER_AU = 8.317;
 
 class SolarView extends View {
   constructor() {
-    super({ pos: new THREE.Vector3(0, 260, 560), target: new THREE.Vector3(), min: 20, max: 5000 });
+    super();
+    this.origin = new THREE.Vector3();
     this.focusable = [];
     this.focused = null;
     this.byName = {};
   }
 
   build() {
-    this.root.add(new THREE.PointLight(0xfff4cc, 2.1, 6000, 1.0));
     const SUN_R = 14;
     this.sunGroup = makeSun(SUN_R);
     this.root.add(this.sunGroup);
     this.labels.add(this.sunGroup, 'Sun', { offset: SUN_R + 10, priority: 2 });
-    this._register(this.sunGroup, { name: 'Sun', radius: SUN_R, spin: this.sunGroup.userData.core });
+    this._register(this.sunGroup, { name: 'Sun', radius: SUN_R, spin: this.sunGroup.userData.spin });
 
     this.belt = makeAsteroidBelt();
     this.root.add(this.belt);
@@ -25,27 +25,16 @@ class SolarView extends View {
     this.planets = EPHEMERIS.planets.map((d) => {
       this.root.add(makeOrbitLine(orbitAU(d.name, jd).map((p) => auVecToUnits(p))));
       const body = new THREE.Group();
-      let spin, clouds = null;
-      if (d.kind === 'earth') {
-        const earth = makeEarth(d.radius);
-        body.add(earth);
-        spin = earth.userData.surface;
-        clouds = earth.userData.clouds;
-      } else {
-        const tilt = new THREE.Group();
-        tilt.rotation.z = d.tilt * DEG;
-        spin = makePlanet(d.name, d.radius, d.kind === 'gas');
-        tilt.add(spin);
-        if (d.rings) tilt.add(makeSaturnRings(d.radius));
-        body.add(tilt);
-      }
+      const globe = d.kind === 'earth' ? makeEarth(d.radius) : d.rings ? makeSaturn(d.radius)
+        : makePlanet(d.name, d.radius, { gas: d.kind === 'gas' });
+      if (d.kind !== 'earth') globe.rotation.z = d.tilt * DEG;
+      body.add(globe);
+      const { spin, driftClouds } = globe.userData;
       this.root.add(body);
       this.labels.add(body, d.name, { offset: d.radius * 2 + 6, faint: true, priority: d.name === 'Earth' || d.name === 'Mars' ? 0.5 : 0 });
       this._register(body, { name: d.name, radius: d.radius, spin });
-      return { d, body, spin, clouds, rate: spinRate(d.dayH) };
+      return { d, body, spin, driftClouds, rate: spinRate(d.dayH) };
     });
-    const a = auVecToUnits(helioAU('Earth', jd)), b = auVecToUnits(helioAU('Earth', jd + 1));
-    this.prograde = Math.sign(a.cross(b).y) || 1;
     this._place();
   }
   _register(obj, info) {
@@ -58,20 +47,30 @@ class SolarView extends View {
     for (const p of this.planets) auVecToUnits(helioAU(p.d.name, simClock.jd), p.body.position);
   }
 
+  activate() {
+    super.activate();
+    this._overview(true);
+  }
+  _overview(snap) {
+    rig.follow({ anchor: (out) => out.copy(this.origin), frame: (up, fwd) => { up.copy(_YAXIS); fwd.copy(_XAXIS); }, size: () => 1, clear: (p) => this._clear(p, 1.1), min: 25, max: 3000 }, { snap });
+    rig.reset();
+    rig.shoot({ az: 0.3, el: 0.40, dist: 540, pan: [0.05, 0], drift: { az: 0.006 }, tau: 1.8 });
+  }
+
   update(dt, speed) {
-    animateSun(this.sunGroup, dt, speed, clock.getElapsedTime());
+    animateSun(this.sunGroup, dt, speed);
     if (this.focused) {
-      this.focused.spin.rotation.y += this.prograde * 0.25 * dt;
+      this.focused.spin(0.05 * dt);
       return;
     }
     const days = simClock.DAYS_PER_SEC * speed * dt;
     simClock.advance(days);
     this._place();
     for (const p of this.planets) {
-      p.spin.rotation.y += this.prograde * p.rate * speed * dt;
-      if (p.clouds) p.clouds.rotation.y += this.prograde * p.rate * 1.15 * speed * dt;
+      p.spin(p.rate * speed * dt);
+      p.driftClouds(p.rate * 0.12 * speed * dt);
     }
-    this.belt.rotation.y += this.prograde * days * 2 * Math.PI / (4.6 * 365.25);
+    this.belt.rotation.y += days * 2 * Math.PI / (4.6 * 365.25);
   }
   occluders() {
     if (!this._occ) this._occ = [this.sunGroup, ...this.planets.map((p) => p.body)]
@@ -98,17 +97,18 @@ class SolarView extends View {
     this.focused = info;
     this.labels.setVisible(false);
     bodyNav.setActive(info.name);
-    const target = info.obj.getWorldPosition(new THREE.Vector3());
-    let dir;
-    if (info.name === 'Sun') dir = new THREE.Vector3(0.6, 0.35, 1).normalize();
-    else {
-      const toSun = target.clone().negate().normalize();
-      dir = toSun.addScaledVector(new THREE.Vector3().crossVectors(toSun, _YAXIS).normalize(), 0.55);
-      dir.y += 0.35;
-      dir.normalize();
-    }
-    const pos = target.clone().addScaledVector(dir, info.radius * 5 + 12);
-    manager.focusCamera(pos, target, info.radius * 2, info.radius * 40);
+    const earthward = info.name === 'Sun' ? 0 : 0.95;
+    rig.follow({
+      anchor: (out) => info.obj.getWorldPosition(out),
+      frame: (up, fwd) => {
+        up.copy(_YAXIS);
+        if (info.name === 'Sun') fwd.set(0, 0, -1);
+        else info.obj.getWorldPosition(fwd).setY(0).normalize();
+      },
+      size: () => info.radius, clear: (p) => this._clear(p, 1.1), min: 1.5, max: 60,
+    }, { snap: false });
+    rig.reset();
+    rig.shoot({ az: earthward, el: 0.14, dist: info.name === 'Saturn' ? 8.5 : info.name === 'Sun' ? 7 : 5.2, pan: [0.16, 0], drift: { az: 0.035 }, tau: 1.6 });
     bodyNav.setDetail(this._sheet(info.name));
   }
   exitFocus() {
@@ -117,7 +117,7 @@ class SolarView extends View {
     this.labels.setVisible(true);
     bodyNav.setActive(null);
     bodyNav.setDetail('');
-    manager.unfocusCamera(this.pose);
+    this._overview(false);
   }
   deactivate() {
     super.deactivate();
@@ -135,7 +135,6 @@ class SolarView extends View {
       '<div class="src">Sources: NASA NSSDCA Planetary Fact Sheet · orbit from the JPL approximate ephemeris (Standish), computed live</div>' +
       '<div class="hint">Esc or click empty space to exit</div>';
   }
-  // Osculating orbit at the sim date: vis-viva speed, Kepler III period, geometry relative to Earth.
   _orbitRows(name) {
     const jd = simClock.jd, el = elementsAt(name, jd), [x, y, z] = helioAU(name, jd), r = Math.hypot(x, y, z);
     const v = visViva(PHYS.MU_SUN, r * PHYS.AU, el.a * PHYS.AU), P = el.a ** 1.5;

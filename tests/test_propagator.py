@@ -13,7 +13,6 @@ def _circular_initial_state(r):
 
 class TestPropagateTwoBody(unittest.TestCase):
     def test_circular_orbit_radius_conservation(self):
-        # Earth around Sun for 365 days (dt=86400 s): final radius within 0.1% of initial.
         r0, y0, vx0, vy0 = _circular_initial_state(EARTH_ORBITAL_RADIUS)
         traj = propagate_two_body(r0, y0, vx0, vy0, SUN_MASS, 86400.0, 365)
         r_final = math.sqrt(traj[-1][1] ** 2 + traj[-1][2] ** 2)

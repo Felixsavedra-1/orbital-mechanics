@@ -17,7 +17,6 @@ from data import EARTH_ORBITAL_RADIUS, MARS_ORBITAL_RADIUS, MOON_ORBITAL_RADIUS
 class TestOrbitalVelocity(unittest.TestCase):
     def test_earth_around_sun(self):
         # Circular-orbit formula gives ~29.79 km/s; NASA observed mean is 29.78 km/s.
-        # places=2 validates formula precision; elliptical deviation is documented.
         velocity_km = calculate_orbital_velocity(EARTH_ORBITAL_RADIUS, SUN_MASS)
         self.assertAlmostEqual(velocity_km, 29.79, places=2)
 
@@ -62,12 +61,10 @@ class TestOrbitalVelocity(unittest.TestCase):
 
 class TestOrbitalPeriod(unittest.TestCase):
     def test_earth_around_sun(self):
-        # ~8,766 hours (365.25 Earth days)
         period_hours = calculate_orbital_period(EARTH_ORBITAL_RADIUS, SUN_MASS)
         self.assertAlmostEqual(period_hours, 8766, delta=50)
 
     def test_moon_around_earth(self):
-        # ~655 hours (27.3 Earth days)
         period_hours = calculate_orbital_period(MOON_ORBITAL_RADIUS, EARTH_MASS)
         self.assertAlmostEqual(period_hours, 655, delta=10)
 
@@ -137,7 +134,6 @@ class TestVisVivaVelocity(unittest.TestCase):
         )
 
     def test_known_elliptical_value(self):
-        # r=2Re, a=3Re: v = sqrt(GM * (1/Re - 1/(3Re))) = sqrt(GM * 2/(3Re)) ≈ 6.46 km/s
         v = calculate_vis_viva_velocity(2.0 * EARTH_RADIUS, 3.0 * EARTH_RADIUS, EARTH_MASS)
         self.assertAlmostEqual(v, 6.46, places=1)
 
@@ -158,7 +154,6 @@ class TestVisVivaVelocity(unittest.TestCase):
             calculate_vis_viva_velocity(EARTH_RADIUS, -1e7, EARTH_MASS)
 
     def test_unphysical_discriminant_raises(self):
-        # r=3Re, a=Re: 2/(3Re) - 1/Re = -1/(3Re) < 0
         with self.assertRaises(ValueError):
             calculate_vis_viva_velocity(3.0 * EARTH_RADIUS, EARTH_RADIUS, EARTH_MASS)
 
@@ -198,7 +193,6 @@ class TestHohmannDeltaV(unittest.TestCase):
             calculate_hohmann_delta_v(EARTH_ORBITAL_RADIUS, 0.0, SUN_MASS)
 
     def test_descending_transfer_both_negative(self):
-        # Mars → Earth is a descending transfer; both burns are decelerations
         dv1, dv2 = calculate_hohmann_delta_v(MARS_ORBITAL_RADIUS, EARTH_ORBITAL_RADIUS, SUN_MASS)
         self.assertLess(dv1, 0.0)
         self.assertLess(dv2, 0.0)
@@ -206,7 +200,6 @@ class TestHohmannDeltaV(unittest.TestCase):
 
 class TestMassRatio(unittest.TestCase):
     def test_known_value(self):
-        # dv=9000 m/s, Isp=311s → exp(9000 / (311 * 9.80665))
         ratio = calculate_mass_ratio(9000.0, 311.0)
         self.assertAlmostEqual(ratio, math.exp(9000.0 / (311.0 * STANDARD_GRAVITY)), places=5)
         self.assertAlmostEqual(ratio, 19.12, delta=0.1)
