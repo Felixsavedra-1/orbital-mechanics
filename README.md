@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://felixsavedra-1.github.io/orbital-mechanics/solar_system.html"><picture><source media="(prefers-color-scheme: dark)" srcset="launch.gif"><img src="launch-light.gif" width="64" alt="Launch the live dashboard"></picture></a><br>
-  [click to launch]
+  <a href="https://felixsavedra-1.github.io/orbital-mechanics/solar_system.html"><picture><source media="(prefers-color-scheme: dark)" srcset="launch.gif"><img src="launch-light.gif" width="64" alt="Launch the live dashboard"></picture><br>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="launch-text.svg"><img src="launch-text-light.svg" width="220" alt="click to launch"></picture></a>
 </p>
 
 - **A real launch window:** a Lambert solver searches departure dates and flight times, and finds 28 October 2026, a 310-day flight.

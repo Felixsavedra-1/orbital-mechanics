@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="28" viewBox="0 0 220 28" role="img" aria-label="click to launch">
+  <style>
+    text { font: 600 15px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; text-anchor: middle }
+    @media (prefers-reduced-motion: no-preference) {
+      .all, .mid { animation: 5s step-end infinite }
+      .all { animation-name: blink }
+      .mid { animation-name: slip }
+    }
+    @keyframes blink { 0%, 20%, 40% { opacity: 1 } 10%, 30% { opacity: 0 } }
+    @keyframes slip { 0%, 45% { transform: none } 41% { transform: translateX(1.5px) } 43% { transform: translateX(-1px) } }
+  </style>
+  <defs>
+    <text id="t" x="110" y="19">[click to launch]</text>
+    <clipPath id="a"><path d="M0 0h220v11H0z"/></clipPath>
+    <clipPath id="b"><path d="M0 11h220v4.5H0z"/></clipPath>
+    <clipPath id="c"><path d="M0 15.5h220V28H0z"/></clipPath>
+  </defs>
+  <g class="all" fill="#1F2328">
+    <use href="#t" clip-path="url(#a)"/>
+    <g class="mid"><use href="#t" clip-path="url(#b)"/></g>
+    <use href="#t" clip-path="url(#c)"/>
+  </g>
+</svg>
