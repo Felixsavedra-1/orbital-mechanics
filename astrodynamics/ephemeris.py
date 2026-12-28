@@ -9,6 +9,7 @@ from constants import AU, MU_SUN
 from astrodynamics.state import OrbitalElements, StateVector, elements_to_state, solve_kepler, true_from_eccentric
 
 J2000_JD = 2451545.0
+_J2000 = _dt.datetime(2000, 1, 1, 12, tzinfo=_dt.timezone.utc)
 _DAYS_PER_CENTURY = 36525.0
 
 # Per planet: J2000 values then rates per Julian century, columns a (AU), e, I (deg),
@@ -50,41 +51,14 @@ _ELEMENTS = {
 
 
 def datetime_to_jd(when: _dt.datetime) -> float:
-    """Julian Date from a UTC datetime (UTC treated as TT; the offset is negligible here)."""
-    year, month = when.year, when.month
-    day_frac = when.day + (when.hour + when.minute / 60.0 + when.second / 3600.0) / 24.0
-    if month <= 2:
-        year -= 1
-        month += 12
-    a = year // 100
-    b = 2 - a + a // 4
-    return (
-        math.floor(365.25 * (year + 4716))
-        + math.floor(30.6001 * (month + 1))
-        + day_frac + b - 1524.5
-    )
+    """Julian Date of a datetime; naive means UTC, and UTC is treated as TT (about a minute apart)."""
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=_dt.timezone.utc)
+    return J2000_JD + (when - _J2000) / _dt.timedelta(days=1)
 
 
 def jd_to_datetime(jd: float) -> _dt.datetime:
-    """Inverse of datetime_to_jd (UTC), to second resolution."""
-    jd += 0.5
-    f, z = math.modf(jd)
-    z = int(z)
-    if z < 2299161:
-        a = z
-    else:
-        alpha = int((z - 1867216.25) / 36524.25)
-        a = z + 1 + alpha - alpha // 4
-    b = a + 1524
-    c = int((b - 122.1) / 365.25)
-    d = int(365.25 * c)
-    e = int((b - d) / 30.6001)
-    day = b - d - int(30.6001 * e) + f
-    month = e - 1 if e < 14 else e - 13
-    year = c - 4716 if month > 2 else c - 4715
-    day_int = int(day)
-    seconds = int(round((day - day_int) * 86400.0))
-    return _dt.datetime(year, month, day_int) + _dt.timedelta(seconds=seconds)
+    return _J2000 + _dt.timedelta(days=jd - J2000_JD)
 
 
 def planet_elements(name: str, jd: float) -> OrbitalElements:
@@ -113,7 +87,6 @@ def planet_elements(name: str, jd: float) -> OrbitalElements:
         raan=math.radians(long_node) % (2.0 * math.pi),
         argp=math.radians(argp_deg) % (2.0 * math.pi),
         nu=nu,
-        epoch=jd,
     )
 
 

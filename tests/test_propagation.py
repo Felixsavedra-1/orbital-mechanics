@@ -80,12 +80,17 @@ class TestForceFunctions(unittest.TestCase):
             j = j2_acceleration(r, MU_EARTH, EARTH_J2, EARTH_RADIUS_EQUATORIAL)
             np.testing.assert_allclose(z, j, rtol=1e-10)
 
-    def test_higher_order_zonal_is_small_correction(self):
-        r = np.array([7.0e6, 1.2e6, 0.8e6])
-        j2_only = zonal_acceleration(r, MU_EARTH, EARTH_RADIUS_EQUATORIAL, (EARTH_J2,))
-        full = zonal_acceleration(r, MU_EARTH, EARTH_RADIUS_EQUATORIAL, EARTH_ZONAL_J2_TO_J6)
-        rel = np.linalg.norm(full - j2_only) / np.linalg.norm(j2_only)
-        self.assertTrue(0.0 < rel < 0.05, f"higher-order/J2 = {rel}")
+    def test_zonal_matches_the_potential_gradient(self):
+        def potential(r):
+            d = np.linalg.norm(r)
+            series = [0.0, 0.0, *((EARTH_RADIUS_EQUATORIAL / d) ** n * jn for n, jn in enumerate(EARTH_ZONAL_J2_TO_J6, 2))]
+            return -MU_EARTH / d * np.polynomial.legendre.legval(r[2] / d, series)
+
+        h = 50.0
+        for r in np.array([[7.0e6, 1.2e6, 0.8e6], [-3.0e6, 4.0e6, -5.0e6], [0.0, 0.0, 7.0e6]]):
+            gradient = [(potential(r + h * axis) - potential(r - h * axis)) / (2.0 * h) for axis in np.eye(3)]
+            analytic = zonal_acceleration(r, MU_EARTH, EARTH_RADIUS_EQUATORIAL, EARTH_ZONAL_J2_TO_J6)
+            np.testing.assert_allclose(analytic, gradient, atol=1e-8)
 
     def test_srp_magnitude_and_shadow(self):
         r_sun = np.array([AU, 0.0, 0.0])

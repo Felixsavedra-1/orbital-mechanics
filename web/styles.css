@@ -26,7 +26,7 @@ body.daylight { --glass-tint: rgba(18, 14, 13, 0.68); }
 body { background: #000; overflow: hidden; color: var(--ink); font-family: var(--mono); -webkit-font-smoothing: antialiased; }
 canvas { display: block; }
 button { font: inherit; color: inherit; appearance: none; border: 0; background: none; cursor: pointer; }
-button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offset: 2px; }
+:is(button, input):focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offset: 2px; }
 
 .glass {
   position: absolute;
@@ -55,11 +55,12 @@ button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offs
 
 .card {
   opacity: 0;
+  visibility: hidden;
   transform: translateY(10px) scale(0.98);
   pointer-events: none;
-  transition: opacity 0.35s var(--smooth), transform 0.55s var(--spring);
+  transition: opacity 0.35s var(--smooth), visibility 0.35s, transform 0.55s var(--spring);
 }
-.card.on { opacity: 1; transform: none; pointer-events: auto; }
+.card.on { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
 
 #topbar {
   top: var(--top); left: 16px; right: 16px;
@@ -398,7 +399,6 @@ input[type=range] {
   width: 110px; height: 4px;
   border-radius: 4px;
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.78) var(--fill, 50%), rgba(255, 255, 255, 0.16) var(--fill, 50%));
-  outline: none;
   cursor: pointer;
 }
 input[type=range]::-webkit-slider-thumb {
@@ -552,10 +552,7 @@ kbd {
 @media (max-width: 980px) {
   #topbar .brand-orbit { display: none; }
   #topbar { grid-template-columns: auto 1fr; }
-  #dock input#speed, #dock .cams { display: none; }
-body.mission .cams { display: flex; }
-.chip.held { opacity: 0.55; }
-#speedVal { display: none; }
+  #dock input#speed, #dock .cams, #speedVal { display: none; }
 }
 @media (max-width: 760px) {
   #topbar { left: 8px; right: 8px; height: 50px; padding-left: 16px; }
@@ -589,7 +586,7 @@ body.mission .cams { display: flex; }
   #toast { white-space: normal; width: calc(100vw - 32px); text-align: center; border-radius: 22px; }
 }
 
-@media (min-width: 721px) and (max-width: 1380px) {
+@media (min-width: 761px) and (max-width: 1380px) {
   #mission-cta { bottom: 84px; }
 }
 

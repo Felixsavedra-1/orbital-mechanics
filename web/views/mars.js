@@ -47,7 +47,7 @@ class MarsView extends MissionView {
     const total = EDL.deorbit + EDL.entry + EDL.landing + EDL.hold, globe = EDL.deorbit + EDL.entry, flipT = flight.event('marsOrbital', 'Flip & landing burn');
     const flip = (globe + EDL.landing * this.landPlay.marsOrbital.inverse(flipT)) / total, down = (globe + EDL.landing) / total;
     const date = (days) => fmtDate(jdFromDate(new Date(`${m.departure}T00:00:00Z`)) + days);
-    const day = (p) => Math.round(p * tof);
+    const day = (p) => Math.round(this.cruiseTime(p) / DAY), atDay = (d) => invEaseInOut((d * DAY - MARS_TIMELINE.tmi) / (F.tSOI - MARS_TIMELINE.tmi));
     return [
       { title: 'Ascent to LEO', sub: 'Super Heavy ascent', dur: 8, reel: { step: 0, cap: '' },
         burns: [[0, 1, ascentDv]], dvLabel: `Δv to orbit ≈ ${ascentDv.toFixed(1)} km/s incl. losses`,
@@ -69,20 +69,19 @@ class MarsView extends MissionView {
         cues: [[0.05, 'Lunar liftoff'], [0.7, 'Pitch-over', 'Aligning with the departure asymptote']],
         shots: [{ az: 0.9, el: 0.16, dist: 15, drift: { az: 0.04, zoom: 0.05 } }] },
       { title: 'Trans-Mars Injection', sub: 'Onto the transfer arc', dur: 6, reel: { step: 0, cap: `Trans-Mars injection · <span class="accent">${m.departure}</span>` },
-        burns: [[0, 1, F.tmiDv * 0.6]], dvLabel: `Δv ≈ ${F.tmiDv.toFixed(1)} km/s · v∞ ${m.v_inf_depart_km_s.toFixed(2)} km/s · C3 ${m.c3_km2_s2.toFixed(1)}`,
+        burns: [[0, 1, F.tmiDv]], dvLabel: `Δv ≈ ${F.tmiDv.toFixed(1)} km/s · v∞ ${m.v_inf_depart_km_s.toFixed(2)} km/s · C3 ${m.c3_km2_s2.toFixed(1)}`,
         detail: 'The departure burn places Starship on the solved Lambert transfer — the actual heliocentric arc of the launch window, not an idealised ellipse.',
-        cues: [[0.03, 'TMI ignition', `Burning to v∞ ${m.v_inf_depart_km_s.toFixed(2)} km/s`]],
+        cues: [[0.03, 'TMI ignition', `Burning to v∞ ${m.v_inf_depart_km_s.toFixed(2)} km/s`], [0.96, 'Engine cutoff', 'Ballistic from here to Mars']],
         shots: [{ az: 2.7, el: 0.16, dist: 14, drift: { az: -0.06, zoom: 0.04 }, tau: 2 }] },
-      { title: 'Heliocentric Cruise', sub: `${tof}-day ballistic coast`, dur: 14, reel: { step: 1, cap: (p) => { const d = day(this._cruiseProg(p)); return `Heliocentric cruise · <span class="accent">${date(d)}</span> · day ${d} of ${tof}`; } },
-        burns: [[0, 0.16, F.tmiDv * 0.4]],
+      { title: 'Heliocentric Cruise', sub: `${tof}-day ballistic coast`, dur: 14, reel: { step: 1, cap: (p) => { const d = day(p); return `Heliocentric cruise · <span class="accent">${date(d)}</span> · day ${d} of ${tof}`; } },
         detail: `The minimum-energy solution of the launch window — the porkchop optimum. Starship is aimed not at where Mars is, but where Mars will be in ${tof} days; the transfer angle and Mars’s lead angle come from the real ephemeris.`,
-        cues: [[0.16, 'Engine cutoff', 'Ballistic from here to Mars'], [invEaseInOut(0.48 / 0.9), `Day ${Math.round(tof / 2)} · halfway`, 'Falling around the Sun, engines off'],
-               [invEaseInOut(0.78 / 0.9), 'Mars approach', `Day ${Math.round(tof * 0.8)} · targeting the entry corridor`]],
+        cues: [[atDay(tof / 2), `Day ${Math.round(tof / 2)} · halfway`, 'Falling around the Sun, engines off'],
+               [atDay(tof * 0.8), 'Mars approach', `Day ${Math.round(tof * 0.8)} · targeting the entry corridor`]],
         shots: [{ az: 0.35, el: 0.16, dist: 14, drift: { zoom: 0.12 }, tau: 1.6 }, { at: 0.24, az: 1.5, el: 0.6, dist: 5500, drift: { az: 0.03, zoom: -0.03 }, tau: 2.6 }, { at: 0.84, az: 0.35, el: 0.14, dist: 17, drift: { zoom: -0.03 }, cut: true }] },
       { title: 'Mars Orbit Insertion', sub: 'Arrival & capture', dur: 9, reel: { step: 2, cap: '' },
-        burns: [[0.33, 0.7, 0.6]], dvLabel: `Aerocapture + ~0.6 km/s trim (${F.capDv.toFixed(1)} km/s all-propulsive)`,
+        burns: [[0.5, 0.8, 0.6]], dvLabel: `Aerocapture + ~0.6 km/s trim (${F.capDv.toFixed(1)} km/s all-propulsive)`,
         detail: `Arriving at v∞ ${m.v_inf_arrive_km_s.toFixed(2)} km/s, Starship skims the thin Martian atmosphere to shed most of its speed, then trims into low orbit alongside the pre-positioned depot.`,
-        cues: [[0.08, 'Aerocapture pass', 'The atmosphere does most of the braking'], [0.34, 'Capture burn'], [0.92, 'Captured', 'Low Mars orbit · depot in sight']],
+        cues: [[0.3, 'Aerocapture pass', 'The atmosphere does most of the braking'], [0.5, 'Trim burn'], [0.92, 'Captured', 'Low Mars orbit · depot in sight']],
         shots: [{ az: 0.6, el: 0.34, dist: 17, drift: { az: 0.07 }, tau: 2 }] },
       { title: 'Depot Rendezvous', sub: 'Refuelling above Mars', dur: 8, reel: { step: 2, cap: '' }, dvLabel: 'Station-keeping · propellant transfer',
         detail: 'Starship berths with the tanker depot in low Mars orbit and hooks up the transfer line — topping off ahead of the descent and the ride home.',
@@ -157,6 +156,7 @@ class MarsView extends MissionView {
     const f = clamp01(prog) * this.last, i = Math.min(Math.floor(f), this.last - 1);
     return out.copy(pts[i]).lerp(pts[i + 1], f - i);
   }
+  cruiseTime(p) { return MARS_TIMELINE.tmi + easeInOut(p) * (this.model.tSOI - MARS_TIMELINE.tmi); }   // s from TMI ignition
   _cruiseProg(p) { return 0.02 + easeInOut(p) * 0.9; }
 
   _cruisePoint(prog, out) {
@@ -220,7 +220,7 @@ class MarsView extends MissionView {
     for (const l of this.chartLabels) l.hidden = !wide;
   }
 
-  runPhase(idx, p, dt) {
+  runPhase(idx, p) {
     const ph = this.planPhases[idx], time = this.seq.timeAt(idx, p), s = p * ph.dur, { craft, kit } = this, { throttle } = craft.userData, globe = EDL.deorbit + EDL.entry;
     this.rattle = 0;
     this.stacked = false;
@@ -239,11 +239,8 @@ class MarsView extends MissionView {
 
     if (idx <= 1) {
       const a = this.parkA + MARS_VIEW.parkRate * (time - this.seq.timeAt(2));
-      if (idx === 0) {
-        kit.ascent(this.ascentPlay.at(p), this.parkA + MARS_VIEW.parkRate * (this.seq.timeAt(1) - this.seq.timeAt(2)));
-        this.stacked = kit.sample.t < kit.sepT;
-        this.rattle = kit.sample.thr * (1 - 0.8 * smooth01(kit.sample.alt / 60000));
-      } else kit.dock(p, a);
+      if (idx === 0) this.ascend(p, this.parkA + MARS_VIEW.parkRate * (this.seq.timeAt(1) - this.seq.timeAt(2)));
+      else kit.dock(p, a);
       this.up.copy(kit.up);
       this.fwd.copy(kit.fwd);
     } else if (idx === 2) this._toMoon(p);
@@ -251,13 +248,13 @@ class MarsView extends MissionView {
     else if (idx === 4) {
       craft.position.copy(this.earth.position).addScaledVector(this.escape, HOLD_LEN);
       this._fly(this.escape);
-      throttle(smooth01(p / 0.06), 1);
-      this.rattle = 0.35;
+      const burn = smooth01(p / 0.06) * (1 - smooth01(window01(p, 0.94, 1)));
+      throttle(burn, 1);
+      this.rattle = 0.35 * burn;
     } else if (idx === 5) {
       const prog = this._cruiseProg(p);
       this._cruisePoint(prog, craft.position);
       this._fly(_v3.copy(this._cruisePoint(Math.min(prog + 0.004, 0.921), _v1)).sub(this._cruisePoint(prog - 0.004, _v2)).normalize());
-      throttle(1 - smooth01(window01(p, 0.13, 0.17)), 1);
     } else if (idx === 6) this._capture(p);
     else if (idx === 7) this._berth(p);
     else this._entry(s);
@@ -318,8 +315,8 @@ class MarsView extends MissionView {
     capture.at(p, craft.position, up, fwd);
     craft.position.add(this.mars.position);
     const { ends, radius0 } = capture, inbound = Math.atan2(ends.m0, ends.w0 * radius0) / DEG;
-    pitchQuat(inbound + (180 - inbound) * easeInOut(window01(p, 0.04, 0.32)) - 180 * easeInOut(window01(p, 0.72, 1)), fwd, up, craft.quaternion);
-    const burn = smooth01(window01(p, 0.33, 0.4)) * (1 - smooth01(window01(p, 0.64, 0.7)));
+    pitchQuat(inbound + (180 - inbound) * easeInOut(window01(p, 0.04, 0.32)) - 180 * easeInOut(window01(p, 0.8, 1)), fwd, up, craft.quaternion);
+    const burn = smooth01(window01(p, 0.5, 0.56)) * (1 - smooth01(window01(p, 0.74, 0.8)));
     craft.userData.throttle(burn, 1);
     this.rattle = 0.35 * burn;
     this._depot(3.4 + 9 * (1 - p));

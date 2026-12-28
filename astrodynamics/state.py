@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-# Below these an orbit is treated as circular / equatorial (argp / raan undefined,
-# folded into the anomaly); chosen well above float64 noise.
+# Below these, argp / raan are undefined and fold into the anomaly.
 _CIRCULAR_TOL = 1e-11
 _EQUATORIAL_TOL = 1e-11
 _TWO_PI = 2.0 * math.pi
@@ -16,7 +15,7 @@ _TWO_PI = 2.0 * math.pi
 
 @dataclass
 class OrbitalElements:
-    """Classical orbital elements in metres and radians; ``epoch`` in seconds."""
+    """Classical orbital elements in metres and radians."""
 
     a: float
     e: float
@@ -24,7 +23,6 @@ class OrbitalElements:
     raan: float
     argp: float
     nu: float
-    epoch: float | None = None
 
 
 @dataclass
@@ -33,7 +31,6 @@ class StateVector:
 
     r: np.ndarray
     v: np.ndarray
-    epoch: float | None = None
 
     def __post_init__(self) -> None:
         self.r = np.asarray(self.r, dtype=float).reshape(3)
@@ -133,22 +130,18 @@ def elements_to_state(elements: OrbitalElements, mu: float) -> StateVector:
     v_pqw = math.sqrt(mu / p) * np.array([-math.sin(nu), e + math.cos(nu), 0.0])
 
     rot = _rotation_perifocal_to_inertial(elements.raan, elements.i, elements.argp)
-    return StateVector(rot @ r_pqw, rot @ v_pqw, epoch=elements.epoch)
+    return StateVector(rot @ r_pqw, rot @ v_pqw)
 
 
 def _clamp_unit(x: float) -> float:
-    """Clamp to [-1, 1] so floating-point drift never trips math.acos domain errors."""
     return max(-1.0, min(1.0, x))
 
 
 def state_to_elements(state: StateVector, mu: float) -> OrbitalElements:
     """Cartesian state -> elements (Curtis Algorithm 4.1); undefined angles are zero."""
     _require_mu(mu)
-    r_vec = np.asarray(state.r, dtype=float).reshape(3)
-    v_vec = np.asarray(state.v, dtype=float).reshape(3)
-
-    r = float(np.linalg.norm(r_vec))
-    v = float(np.linalg.norm(v_vec))
+    r_vec, v_vec = state.r, state.v
+    r, v = state.r_mag, state.v_mag
     if r == 0.0:
         raise ValueError("position vector has zero magnitude")
 
@@ -185,9 +178,8 @@ def state_to_elements(state: StateVector, mu: float) -> OrbitalElements:
         if e_vec[2] < 0.0:
             argp = _TWO_PI - argp
     elif not circular and equatorial:
-        # Elliptical equatorial: argp -> longitude of periapsis measured from +X.
         argp = math.acos(_clamp_unit(e_vec[0] / e))
-        if e_vec[1] < 0.0:
+        if e_vec[1] * h_vec[2] < 0.0:
             argp = _TWO_PI - argp
     else:
         argp = 0.0
@@ -197,17 +189,15 @@ def state_to_elements(state: StateVector, mu: float) -> OrbitalElements:
         if float(np.dot(r_vec, v_vec)) < 0.0:
             nu = _TWO_PI - nu
     elif not equatorial:
-        # Circular inclined: nu -> argument of latitude (node to position).
         nu = math.acos(_clamp_unit(float(np.dot(n_vec, r_vec)) / (n * r)))
         if r_vec[2] < 0.0:
             nu = _TWO_PI - nu
     else:
-        # Circular equatorial: nu -> true longitude (X axis to position).
         nu = math.acos(_clamp_unit(r_vec[0] / r))
-        if r_vec[1] < 0.0:
+        if r_vec[1] * h_vec[2] < 0.0:
             nu = _TWO_PI - nu
 
-    return OrbitalElements(a=a, e=e, i=i, raan=raan, argp=argp, nu=nu % _TWO_PI, epoch=state.epoch)
+    return OrbitalElements(a=a, e=e, i=i, raan=raan, argp=argp, nu=nu % _TWO_PI)
 
 
 def propagate_kepler(elements: OrbitalElements, dt: float, mu: float) -> OrbitalElements:
@@ -222,10 +212,4 @@ def propagate_kepler(elements: OrbitalElements, dt: float, mu: float) -> Orbital
     E0 = eccentric_from_true(elements.nu, elements.e)
     M0 = mean_from_eccentric(E0, elements.e)
     E1 = solve_kepler(M0 + n_motion * dt, elements.e)
-    nu1 = true_from_eccentric(E1, elements.e)
-
-    new_epoch = None if elements.epoch is None else elements.epoch + dt
-    return OrbitalElements(
-        a=elements.a, e=elements.e, i=elements.i,
-        raan=elements.raan, argp=elements.argp, nu=nu1, epoch=new_epoch,
-    )
+    return replace(elements, nu=true_from_eccentric(E1, elements.e))

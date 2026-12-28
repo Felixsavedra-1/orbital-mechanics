@@ -39,13 +39,13 @@ const manager = {
 tabEls.forEach((t) => t.addEventListener('click', () => manager.switchTo(t.dataset.view)));
 missionCta.addEventListener('click', () => {
   const d = manager.view.director;
-  if (d && !d.active) { views.solar.exitFocus(); d.start(); }
+  if (d && !d.active) d.start();
 });
 
 window.addEventListener('keydown', (ev) => {
   if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-  if (ev.target.tagName === 'INPUT' && ev.key !== 'Escape') return;
-  const d = manager.view.director, inPlan = d && (d.active || d.done);
+  if (ev.target.tagName === 'INPUT' && ev.key.startsWith('Arrow')) return;
+  const d = manager.view.director, inPlan = d && d.running;
   if (ev.key === 'Escape') {
     if (keysEl.classList.contains('on')) return toggleKeys(false);
     if (inPlan) return d.stop();
@@ -53,7 +53,7 @@ window.addEventListener('keydown', (ev) => {
   }
   if (ev.key === ' ') { ev.preventDefault(); playback.toggle(); }
   else if (ev.key === '?' || ev.key === '/') toggleKeys();
-  else if (ev.key === 'c' || ev.key === 'C') rig.setMode(CAMERA_MODES[(CAMERA_MODES.indexOf(rig.mode) + 1) % CAMERA_MODES.length]);
+  else if (d && (ev.key === 'c' || ev.key === 'C')) rig.setMode(CAMERA_MODES[(CAMERA_MODES.indexOf(rig.mode) + 1) % CAMERA_MODES.length]);
   else if (ev.key === 'm' || ev.key === 'M') { if (d && !d.active) d.start(); }
   else if (inPlan && (ev.key === ']' || ev.key === '.')) d.seek(d.idx + 1);
   else if (inPlan && (ev.key === '[' || ev.key === ',')) d.seek(d.idx - 1);

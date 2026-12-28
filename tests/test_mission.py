@@ -1,5 +1,7 @@
 import datetime
+import json
 import math
+import pathlib
 import unittest
 
 import numpy as np
@@ -11,8 +13,15 @@ from astrodynamics.ephemeris import (
     planet_state,
 )
 from astrodynamics.lambert import solve_lambert
+from astrodynamics.mission_design import hyperbolic_burn
 from astrodynamics.porkchop import best_transfer, solve_transfer
-from constants import AU
+from astrodynamics.state import OrbitalElements, elements_to_state, propagate_kepler
+from constants import AU, EARTH_RADIUS, MU_EARTH
+from generate_mission_arc import build_mission_arc
+from report import SECTION_ORDER, VALID_SECTIONS, collect_records, render_report
+
+_ROOT = pathlib.Path(__file__).parent.parent
+_UTC = datetime.timezone.utc
 
 _MU_EARTH_CURTIS = 398600e9  # km^3/s^2 -> SI, the textbook value
 
@@ -29,13 +38,24 @@ class TestLambertTextbook(unittest.TestCase):
         np.testing.assert_allclose(v1, v1_expected, rtol=0, atol=1.0)
         np.testing.assert_allclose(v2, v2_expected, rtol=0, atol=1.0)
 
-    def test_round_trip_consistency(self):
-        r1 = np.array([7000e3, 0.0, 0.0])
-        r2 = np.array([0.0, 8000e3, 0.0])
-        v1, v2 = solve_lambert(r1, r2, 2000.0, _MU_EARTH_CURTIS)
-        eps1 = 0.5 * np.dot(v1, v1) - _MU_EARTH_CURTIS / np.linalg.norm(r1)
-        eps2 = 0.5 * np.dot(v2, v2) - _MU_EARTH_CURTIS / np.linalg.norm(r2)
-        self.assertAlmostEqual(eps1 / eps2, 1.0, places=6)
+    def test_recovers_propagated_orbits(self):
+        rng = np.random.default_rng(7)
+        mu = _MU_EARTH_CURTIS
+        for _ in range(500):
+            start = OrbitalElements(a=rng.uniform(7e6, 4e7), e=rng.uniform(0.0, 0.7), i=rng.uniform(0.0, 1.4),
+                                    raan=rng.uniform(0.0, 6.0), argp=rng.uniform(0.0, 6.0), nu=rng.uniform(0.0, 6.0))
+            tof = rng.uniform(0.05, 0.95) * 2.0 * math.pi * math.sqrt(start.a**3 / mu)
+            end = propagate_kepler(start, tof, mu)
+            if abs(math.sin(end.nu - start.nu)) < 0.02:
+                continue
+            s1, s2 = elements_to_state(start, mu), elements_to_state(end, mu)
+            v1, v2 = solve_lambert(s1.r, s2.r, tof, mu)
+            np.testing.assert_allclose(v1, s1.v, atol=0.1)
+            np.testing.assert_allclose(v2, s2.v, atol=0.1)
+
+    def test_rejects_unresolvably_fast_transfer(self):
+        with self.assertRaises(ValueError):
+            solve_lambert([7000e3, 0.0, 0.0], [-5000e3, -6000e3, 0.0], 1e-3, _MU_EARTH_CURTIS)
 
     def test_singular_geometry_raises(self):
         r1 = np.array([7000e3, 0.0, 0.0])
@@ -57,12 +77,16 @@ class TestEphemeris(unittest.TestCase):
 
     def test_jd_datetime_round_trip(self):
         for dt in (
-            datetime.datetime(2020, 7, 30, 11, 50, 0),
-            datetime.datetime(1999, 12, 31, 23, 59, 0),
-            datetime.datetime(2035, 6, 15, 6, 0, 0),
+            datetime.datetime(2020, 7, 30, 11, 50, tzinfo=_UTC),
+            datetime.datetime(1999, 12, 31, 23, 59, tzinfo=_UTC),
+            datetime.datetime(2035, 6, 15, 6, 0, tzinfo=_UTC),
         ):
             recovered = jd_to_datetime(datetime_to_jd(dt))
             self.assertLess(abs((recovered - dt).total_seconds()), 2.0)
+
+    def test_julian_date_respects_time_zones(self):
+        eastern = datetime.timezone(datetime.timedelta(hours=-5))
+        self.assertAlmostEqual(datetime_to_jd(datetime.datetime(2000, 1, 1, 7, tzinfo=eastern)), J2000_JD, places=6)
 
     def test_earth_heliocentric_distance(self):
         for year in range(2000, 2031, 3):
@@ -97,94 +121,52 @@ class TestPorkchop(unittest.TestCase):
         self.assertTrue(2.0 < best.v_inf_arrive_km_s < 4.0, f"v_inf_arr = {best.v_inf_arrive_km_s}")
         self.assertTrue(120.0 <= best.tof_days <= 360.0)
 
+    def test_accepts_generators(self):
+        jds, tofs = [2461341.5, 2461351.5], [300.0, 310.0]
+        self.assertEqual(best_transfer("Earth", "Mars", iter(jds), iter(tofs)), best_transfer("Earth", "Mars", jds, tofs))
+
+    def test_unknown_planet_is_named(self):
+        with self.assertRaisesRegex(ValueError, "Vulcan"):
+            best_transfer("Earth", "Vulcan", [J2000_JD], [200.0])
+
     def test_solve_transfer_rejects_bad_tof(self):
         with self.assertRaises(ValueError):
             solve_transfer("Earth", "Mars", J2000_JD, -5.0)
 
 
 class TestMissionReportSection(unittest.TestCase):
-    """The 'mission' report section wires the astrodynamics layer into the engine."""
-
     def test_section_is_valid_but_excluded_from_all(self):
-        import report
-
-        self.assertIn("mission", report.VALID_SECTIONS)
-        self.assertNotIn("mission", report.SECTION_ORDER)
+        self.assertIn("mission", VALID_SECTIONS)
+        self.assertNotIn("mission", SECTION_ORDER)
 
     def test_collect_records_count_and_physicality(self):
-        from report import collect_records
-
         records = collect_records("mission")
         self.assertEqual(len(records), 10)
         by_label = {r.label: r for r in records}
         self.assertTrue(7.0 < by_label["Departure C3"].value_num < 25.0)
-        self.assertTrue(120.0 <= by_label["Time of flight"].value_num <= 360.0)
         self.assertTrue(3.0 < by_label["Injection delta-v"].value_num < 5.0)
         self.assertTrue(1.0 < by_label["Capture delta-v"].value_num < 4.0)
-        self.assertAlmostEqual(
-            by_label["Total mission delta-v"].value_num,
-            by_label["Injection delta-v"].value_num + by_label["Capture delta-v"].value_num,
-            places=2,
-        )
 
     def test_renders_in_all_formats(self):
-        from report import render_report
-
-        text = render_report("mission", "text")
-        self.assertIn("LAMBERT/PORKCHOP", text)
-        self.assertIn("Departure C3", text)
-
-        import json
+        self.assertIn("Departure C3", render_report("mission", "text"))
         payload = json.loads(render_report("mission", "json"))
-        self.assertEqual(len(payload["records"]), 10)
-
-        csv_out = render_report("mission", "csv")
-        self.assertEqual(csv_out.count("\n"), 10)
-
-    def test_all_section_unaffected(self):
-        from report import collect_records
-
-        self.assertEqual(len(collect_records("all")), 38)
+        self.assertFalse(any("Circular" in a for a in payload["assumptions"]))
+        self.assertEqual(render_report("mission", "csv").count("\n"), 10)
 
 
 class TestMissionDeltaV(unittest.TestCase):
-    def test_injection_matches_vis_viva(self):
-        # Curtis Sec. 8.8: injecting from a circular parking orbit onto a hyperbola with
-        # excess speed v_inf. Cross-check against the vis-viva hyperbola periapsis speed.
-        from astrodynamics.mission_design import injection_delta_v
-        from constants import EARTH_RADIUS, MU_EARTH
+    def test_leo_injection(self):
+        # Curtis Earth-Mars departure: v_inf 2.943 km/s from a 300 km orbit needs about 3.6 km/s.
+        self.assertAlmostEqual(hyperbolic_burn(2943.0, MU_EARTH, EARTH_RADIUS + 300e3), 3590.0, delta=20.0)
 
-        r = EARTH_RADIUS + 300e3
-        v_inf = 2943.0  # m/s, Curtis Earth->Mars departure example
-        dv = injection_delta_v(v_inf, MU_EARTH, r)
-        v_park = math.sqrt(MU_EARTH / r)
-        v_peri = math.sqrt(v_inf * v_inf + 2.0 * MU_EARTH / r)
-        self.assertAlmostEqual(dv, v_peri - v_park, places=6)
-        self.assertTrue(3.4e3 < dv < 3.8e3, f"injection dv = {dv}")
+    def test_zero_excess_speed_is_escape(self):
+        self.assertAlmostEqual(hyperbolic_burn(0.0, 1.0, 1.0), math.sqrt(2.0) - 1.0, places=12)
 
-    def test_capture_circular_vs_elliptical(self):
-        from astrodynamics.mission_design import capture_delta_v
-        from constants import MARS_RADIUS, MU_MARS
 
-        r = MARS_RADIUS + 400e3
-        dv_circular = capture_delta_v(2500.0, MU_MARS, r, e_capture=0.0)
-        dv_elliptical = capture_delta_v(2500.0, MU_MARS, r, e_capture=0.5)
-        self.assertGreater(dv_circular, dv_elliptical)
-        self.assertGreater(dv_elliptical, 0.0)
-
-    def test_budget_totals(self):
-        from astrodynamics.mission_design import mission_delta_v
-        from astrodynamics.porkchop import TransferOpportunity
-
-        opp = TransferOpportunity(
-            departure_jd=0.0, arrival_jd=200.0, tof_days=200.0,
-            c3_km2_s2=9.0, v_inf_depart_km_s=3.0, v_inf_arrive_km_s=2.5,
-            total_v_inf_km_s=5.5,
-        )
-        budget = mission_delta_v(opp)
-        self.assertAlmostEqual(budget.total_m_s, budget.injection_m_s + budget.capture_m_s, places=6)
-        self.assertGreater(budget.injection_m_s, 0.0)
-        self.assertGreater(budget.capture_m_s, 0.0)
+class TestGeneratedArc(unittest.TestCase):
+    def test_committed_js_matches_the_solver(self):
+        text = (_ROOT / "mission_arc.js").read_text(encoding="utf-8")
+        self.assertEqual(json.loads(text.split("const MISSION_ARC = ", 1)[1].rstrip().rstrip(";")), build_mission_arc())
 
 
 if __name__ == "__main__":

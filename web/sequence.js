@@ -24,7 +24,7 @@ class Sequence {
     this.k = k;
     this.t = 0;
     this.shot = null;
-    this.view.runPhase(this.idx, 0, 0);
+    this.view.runPhase(this.idx, 0);
     this.blend = 0;
     if (from && from.angleTo(craft.quaternion) > 0.02) {
       // A slerp toward the moving pose can cross the 180° seam and kick the nose; a shrinking offset cannot.
@@ -43,7 +43,7 @@ class Sequence {
   }
   step(dt) {
     this.t = Math.min(this.t + dt, this.phase.dur);
-    this.view.runPhase(this.idx, this.p, dt);
+    this.view.runPhase(this.idx, this.p);
     if (this.blend > 0) {
       this.blendT += dt;
       const w = smooth01(this.blendT / this.blend);
@@ -60,7 +60,7 @@ class Sequence {
 }
 
 class Reel extends Sequence {
-  start(k = 0) { this.enter(k); }
+  start() { this.enter(0); }
   update(dt) {
     if (this.step(dt)) {
       const next = (this.k + 1) % this.order.length, joins = this.order[next] === this.idx + 1;
@@ -79,6 +79,7 @@ class MissionDirector {
   }
   get phases() { return this.view.planPhases; }
   get idx() { return this.seq.idx; }
+  get running() { return this.active || this.done; }
   burnDv(ph) { return (ph.burns || []).reduce((s, b) => s + b[2], 0); }
   dvAt(i, p) {
     let v = 0;
@@ -103,7 +104,7 @@ class MissionDirector {
     this._enter(0, false);
   }
   stop() {
-    if (!this.active && !this.done) return;
+    if (!this.running) return;
     this.active = this.done = false;
     caption.clear();
     missionUI.hide();
@@ -111,14 +112,14 @@ class MissionDirector {
     this.view.onPlanStop();
   }
   seek(i) {
-    if (!this.active && !this.done) return;
+    if (!this.running) return;
     this.active = true;
     this.done = false;
     i = Math.max(0, i);
     if (i >= this.phases.length) {
       if (this.idx !== this.phases.length - 1) this._enter(this.phases.length - 1, false);
       this.seq.t = this.seq.phase.dur;
-      this.view.runPhase(this.idx, 1, 0);
+      this.view.runPhase(this.idx, 1);
       this.seq._cutTo(true);
       return this._finish();
     }
@@ -143,8 +144,8 @@ class MissionDirector {
     }
   }
   update(dt) {
-    if (this.done) return this.view.runPhase(this.idx, 1, dt);
-    const ended = this.seq.step(dt * (0.55 + 0.45 * Math.min(playback.value, 4)) * playback.play);
+    if (this.done) return this.view.runPhase(this.idx, 1);
+    const ended = this.seq.step(dt * playback.speed);
     veil.set(this.seq.dip());
     this._fire(this.seq.p);
     missionUI.progress(this, this.seq.p);

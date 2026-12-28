@@ -1,7 +1,7 @@
 'use strict';
 
 const MOON_VIEW = { earthR: 16, moonR: 16 * 0.2727, moonOrbit: 92, parkR: 17.8, ship: 0.1, moonRate: 0.006, parkRate: 0.085 };
-const LUNAR = { approach: 8, descent: 19, hold: 3, window: 78 };   // screen seconds; window in profile seconds
+const LUNAR = { approach: 8, brake: 0.7, descent: 19, hold: 3, window: 78 };   // screen seconds; brake as a fraction of approach, window in profile seconds
 
 class EarthMoonView extends MissionView {
   constructor() {
@@ -18,7 +18,7 @@ class EarthMoonView extends MissionView {
     const landing = LUNAR.approach + LUNAR.descent + LUNAR.hold;
     const atAscent = (label) => this.ascentPlay.inverse(flight.event('earthAscent', label));
     const atDescent = (t) => (LUNAR.approach + LUNAR.descent * this.descentPlay.inverse(t)) / landing;
-    const touchdown = (LUNAR.approach + LUNAR.descent) / landing;
+    const braking = LUNAR.approach * LUNAR.brake / landing, touchdown = (LUNAR.approach + LUNAR.descent) / landing;
     this.model = lunarFlightModel();
     this.steps = lunarSteps(this.model);
     this.stepSources = `Sources: NASA Moon Fact Sheet · Raptor Vacuum Isp (SpaceX) · patched-conic transfer computed live · ascent and descent integrated in astrodynamics/powered_flight.py`;
@@ -48,13 +48,13 @@ class EarthMoonView extends MissionView {
         shots: [{ az: 0.55, el: 0.3, dist: 13, drift: { zoom: 0.07, az: -0.03 }, tau: 1.4 }] },
       { title: 'Translunar Coast', sub: '~3-day cislunar cruise', dur: 8, reel: { step: 2, cap: 'Translunar <span class="accent">coast</span> · engines off' },
         detail: 'Engines off. Starship climbs out of Earth’s gravity well, slowing as it goes, while the Moon swings around to the meeting point.',
-        cues: [[0.6, 'Lunar sphere of influence', '~66,000 km out, the Moon’s gravity takes over']],
+        cues: [[0.97, 'Lunar sphere of influence', '~66,000 km out, the Moon’s gravity takes over']],
         shots: [{ az: 2.75, el: 0.14, dist: 26, drift: { az: -0.02, zoom: 0.05 }, tau: 2.2 }, { at: 0.55, az: 0.3, el: 0.16, dist: 14, drift: { zoom: 0.06 }, cut: true }] },
       { title: 'Lunar Landing', sub: 'Braking burn & powered descent', dur: landing, cut: LUNAR.approach / landing,
         reel: { step: 3, cap: (p) => p < LUNAR.approach / landing ? 'Lunar approach · <span class="accent">orbit insertion</span>' : p < touchdown ? '<span class="accent">Powered descent</span> · landing site in view' : '<span class="accent">Touchdown</span> · landing site' },
-        burns: [[0.05, touchdown, 2.7]], dvLabel: 'Δv ≈ 2.7 km/s (capture + descent)',
+        burns: [[braking, touchdown, 2.7]], dvLabel: 'Δv ≈ 2.7 km/s (capture + descent)',
         detail: 'Starship flips tail-first to brake into lunar orbit, then flies a fully propulsive descent to an upright touchdown — there is no atmosphere to slow it down.',
-        cues: [[0.04, 'Flip & braking burn', 'Capturing into lunar orbit'], [LUNAR.approach / landing, 'Powered descent', 'Guidance targets the landing site'],
+        cues: [[0.06, 'Flip to braking attitude', 'Tail first'], [braking, 'Braking burn', 'Capturing into lunar orbit'], [LUNAR.approach / landing, 'Powered descent', 'Guidance targets the landing site'],
                [atDescent(flight.event('lunarDescent', 'Terminal descent')), 'Terminal descent', 'Vertical, throttled down'], [touchdown, 'Touchdown', 'Engines off · on the surface']],
         shots: [{ az: 0.7, el: 0.22, dist: 14, drift: { az: 0.07 }, tau: 1.8 },
                 { at: LUNAR.approach / landing, az: 0.42, el: 0.12, dist: 15, drift: { az: 0.05 }, cut: true },
@@ -105,7 +105,7 @@ class EarthMoonView extends MissionView {
   _moonAt(theta, out) { return out.set(Math.cos(theta), 0, -Math.sin(theta)).multiplyScalar(MOON_VIEW.moonOrbit); }
 
   prepare(seq) {
-    const { moonRate, parkRate, moonR } = MOON_VIEW, kit = this.kit, [p0, p1, p2, p3] = this.arc, coast = this.planPhases[4];
+    const { moonRate, parkRate, moonR } = MOON_VIEW, kit = this.kit, [p0, p1, p2, p3] = this.arc;
     this.seq = seq;
     this.theta0 = Math.atan2(-this.sun.z, this.sun.x) + 1.1 - Math.PI - moonRate * seq.timeAt(5);
     const moon = this._moonAt(this.theta0 + moonRate * seq.timeAt(5), _v0);
@@ -115,7 +115,6 @@ class EarthMoonView extends MissionView {
     const back = _v1.copy(moon).negate().normalize(), side = _v2.crossVectors(_YAXIS, back).normalize();
     p3.copy(moon).addScaledVector(back, moonR * 1.6).addScaledVector(side, -moonR * 1.4);
     p2.copy(p3).addScaledVector(back, 30).addScaledVector(side, 24);
-    this.transferSecs = this.planPhases[3].dur + coast.dur;
     this.pace = [parkRate * kit.orbitR / (3 * reach), 0.02];
     p3.y += 1; p2.y += 5;
     this.depart = depart;
@@ -134,7 +133,7 @@ class EarthMoonView extends MissionView {
     this.issPivot.rotation.y += 0.05 * speed * dt;
   }
 
-  runPhase(idx, p, dt) {
+  runPhase(idx, p) {
     const ph = this.planPhases[idx], time = this.seq.timeAt(idx, p), kit = this.kit, craft = this.craft, { throttle } = craft.userData;
     const s = p * ph.dur;
     this._moonAt(this.theta0 + MOON_VIEW.moonRate * time, this.moonPos);
@@ -148,16 +147,13 @@ class EarthMoonView extends MissionView {
     throttle(0);
     this.trail.visible = idx === 3 || idx === 4;
     if (idx <= 2) {
-      if (idx === 0) {
-        kit.ascent(this.ascentPlay.at(p), this._parkAngle(this.seq.timeAt(1)));
-        this.stacked = kit.sample.t < kit.sepT;
-        this.rattle = kit.sample.thr * (1 - 0.8 * smooth01(kit.sample.alt / 60000));
-      } else if (idx === 1) kit.coast(this._parkAngle(time));
+      if (idx === 0) this.ascend(p, this._parkAngle(this.seq.timeAt(1)));
+      else if (idx === 1) kit.coast(this._parkAngle(time));
       else kit.dock(p, this._parkAngle(time));
       this.up.copy(kit.up);
       this.fwd.copy(kit.fwd);
     } else if (idx <= 4) {
-      const T = this.transferSecs, u = hermite(0, 1, this.pace[0] * T, this.pace[1] * T, (idx === 3 ? s : this.planPhases[3].dur + s) / T);
+      const T = this.planPhases[3].dur + this.planPhases[4].dur, u = hermite(0, 1, this.pace[0] * T, this.pace[1] * T, (idx === 3 ? s : this.planPhases[3].dur + s) / T);
       cbezier(...this.arc, u, craft.position);
       const dir = cbezierTangent(...this.arc, u, _v3);
       this.up.copy(craft.position).normalize().lerp(_YAXIS, smooth01(u / 0.45)).normalize();
@@ -183,7 +179,7 @@ class EarthMoonView extends MissionView {
     craft.position.add(this.moonPos);
     const { ends, radius0 } = this.approach, entry = Math.atan2(ends.m0, ends.w0 * radius0) / DEG;
     pitchQuat(entry + (180 - entry) * easeInOut(window01(x, 0.02, 0.3)), this.fwd, this.up, craft.quaternion);
-    const burn = smooth01(window01(x, 0.24, 0.32)) * (1 - smooth01(window01(x, 0.9, 0.97)));
+    const burn = smooth01(window01(x, LUNAR.brake - 0.02, LUNAR.brake + 0.04)) * (1 - smooth01(window01(x, 0.9, 0.97)));
     craft.userData.throttle(burn, 1);
     this.rattle = burn * 0.35;
   }

@@ -130,8 +130,11 @@ function groundMaterial(site, uniforms, hasSky) {
         vec3 dir = normalize(ray); dir.y = max(dir.y, 0.0);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, marsSky(normalize(dir), normalize(uSun.xyz)), haze);` : '');
   };
+  mat.customProgramCacheKey = () => String(hasSky);   // r128 keys programs on onBeforeCompile's source, identical for both sites
   return mat;
 }
+
+let relief = null;
 
 class LandingSite {
   constructor(kind) {
@@ -140,7 +143,7 @@ class LandingSite {
     this.root.visible = false;
     this.sun = new THREE.Vector4(...new THREE.Vector3(...site.sun).normalize().toArray(), 0);
     // uBurn: exhaust glow, scour, ship x, ship height.
-    this.uniforms = { uSun: SUN, uRelief: { value: reliefTexture() }, uBurn: { value: new THREE.Vector4() }, uFog: { value: site.fog }, uAmbient: { value: site.ambient } };
+    this.uniforms = { uSun: SUN, uRelief: { value: relief = relief || reliefTexture() }, uBurn: { value: new THREE.Vector4() }, uFog: { value: site.fog }, uAmbient: { value: site.ambient } };
     this.terrain = new Terrain(site);
     const hasSky = kind === 'mars', material = groundMaterial(site, this.uniforms, hasSky);
     this.root.add(this.terrain.build(material), this._rocks(site, material));
@@ -160,6 +163,7 @@ class LandingSite {
     geo.computeVertexNormals();
     const mat = ground.clone();
     mat.onBeforeCompile = ground.onBeforeCompile;
+    mat.customProgramCacheKey = ground.customProgramCacheKey;
     mat.color.setHex(site.rockTint).convertSRGBToLinear();
     const rocks = new THREE.InstancedMesh(geo, mat, site.rocks), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), at = new THREE.Vector3();
     for (let i = 0; i < site.rocks; i++) {

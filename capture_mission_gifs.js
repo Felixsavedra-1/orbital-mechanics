@@ -1,6 +1,6 @@
 const { capture } = require('./capture_encode');
 
-const SPEED = 2;
+const SPEED = 1.5;
 const HOLD_MS = 1500;
 
 // [phase, from, to] in phase progress

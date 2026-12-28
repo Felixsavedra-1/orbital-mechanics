@@ -1,5 +1,3 @@
-"""Powered flight: analytic limits, landing accuracy, plausibility, and the generated JS contract."""
-
 import json
 import math
 import os
@@ -9,7 +7,7 @@ import numpy as np
 
 from astrodynamics import powered_flight as pf
 from constants import MU_EARTH, STANDARD_GRAVITY
-from generate_flight_profiles import encode
+from generate_flight_profiles import build_flight_profiles
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _VACUUM_EARTH = pf.Body(MU_EARTH, pf.EARTH.radius, lambda _h: 0.0)
@@ -107,15 +105,25 @@ class TestLandings(unittest.TestCase):
 class TestGeneratedProfiles(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(_ROOT, "flight_profiles.js")) as fh:
+        with open(os.path.join(_ROOT, "flight_profiles.js"), encoding="utf-8") as fh:
             cls.data = json.loads(fh.read().split("const FLIGHT_PROFILES = ", 1)[1].rstrip().rstrip(";"))
 
     def test_committed_js_matches_the_solver(self):
-        for name, profile in (("lunarDescent", pf.lunar_descent()), ("marsOrbital", pf.mars_landing(3_560.0, -2.5))):
-            fresh, stored = encode(profile), self.data[name]
-            self.assertEqual(len(fresh["t"]), len(stored["t"]))
-            for key in ("alt", "spd", "mass"):
-                np.testing.assert_allclose(fresh[key], stored[key], atol=0.05, rtol=1e-4)
+        fresh = build_flight_profiles()
+        self.assertEqual(fresh.keys(), self.data.keys())
+        self.assertEqual(fresh.pop("assumptions"), self.data["assumptions"])
+        for name, profile in fresh.items():
+            stored = self.data[name]
+            self.assertEqual([label for _, label in profile["events"]], [label for _, label in stored["events"]])
+            for key in profile.keys() - {"events"}:
+                self.assertEqual(len(profile[key]), len(stored[key]))
+                np.testing.assert_allclose(profile[key], stored[key], atol=0.05, rtol=1e-4, err_msg=f"{name}.{key}")
+
+    def test_events_are_in_time_order(self):
+        for name, profile in self.data.items():
+            if name != "assumptions":
+                times = [t for t, _ in profile["events"]]
+                self.assertEqual(times, sorted(times), name)
 
     def test_columns_have_equal_length(self):
         for name, profile in self.data.items():

@@ -55,26 +55,23 @@ def zonal_acceleration(r: np.ndarray, mu: float, r_eq: float, j: tuple[float, ..
     dp[0], dp[1] = 0.0, 1.0
     for n in range(2, n_max + 1):
         p[n] = ((2 * n - 1) * s * p[n - 1] - (n - 1) * p[n - 2]) / n
-        dp[n] = n * (s * p[n] - p[n - 1]) / (s * s - 1.0) if s * s != 1.0 else 0.0
+        dp[n] = n * p[n - 1] + s * dp[n - 1]
 
-    # U_p = -(mu/r) * sum_n Jn (R/r)^n P_n(s); dU_dr is the radial partial, dU_dlat
-    # the partial wrt s = sin(latitude).
     dU_dr = 0.0
-    dU_dlat = 0.0
+    dU_ds = 0.0
     for n in range(2, n_max + 1):
         jn = j[n - 2]
         rn = (r_eq / r_mag) ** n
         dU_dr += (n + 1) * rn * jn * p[n]
-        dU_dlat += rn * jn * dp[n]
+        dU_ds += rn * jn * dp[n]
     dU_dr *= mu / (r_mag * r_mag)
-    dU_dlat *= mu / r_mag
+    dU_ds *= mu / r_mag
 
-    # Project onto ECI axes: ds/dx = -xz/r^3, ds/dy = -yz/r^3, ds/dz = (x^2+y^2)/r^3.
     rho_xy_sq = x * x + y * y
     common_r = dU_dr / r_mag
-    ax = common_r * x + dU_dlat * (x * z) / (r_mag ** 3)
-    ay = common_r * y + dU_dlat * (y * z) / (r_mag ** 3)
-    az = common_r * z - dU_dlat * rho_xy_sq / (r_mag ** 3)
+    ax = common_r * x + dU_ds * (x * z) / (r_mag ** 3)
+    ay = common_r * y + dU_ds * (y * z) / (r_mag ** 3)
+    az = common_r * z - dU_ds * rho_xy_sq / (r_mag ** 3)
     return np.array([ax, ay, az])
 
 
@@ -94,7 +91,6 @@ def srp_acceleration(
     r_sat: np.ndarray,
     r_sun: np.ndarray,
     cr_area_over_mass: float,
-    occulting_radius: float = EARTH_RADIUS,
 ) -> np.ndarray:
     """Cannonball SRP with a cylindrical shadow (Vallado Sec. 8.6); ``cr_area_over_mass`` in m^2/kg."""
     r_sat = np.asarray(r_sat, dtype=float)
@@ -106,7 +102,7 @@ def srp_acceleration(
     sun_hat = r_sun / float(np.linalg.norm(r_sun))
     along = float(np.dot(r_sat, sun_hat))
     perp = float(np.linalg.norm(r_sat - along * sun_hat))
-    if along < 0.0 and perp < occulting_radius:
+    if along < 0.0 and perp < EARTH_RADIUS:
         return np.zeros(3)
 
     pressure = SOLAR_PRESSURE_1AU * (AU / d_sun) ** 2
@@ -117,14 +113,13 @@ def drag_acceleration(
     r: np.ndarray,
     v: np.ndarray,
     cd_area_over_mass: float,
-    omega: float = EARTH_ANGULAR_VELOCITY,
 ) -> np.ndarray:
     """Drag a = -0.5 * rho * |v_rel| * (Cd*A/m) * v_rel, relative to a co-rotating atmosphere."""
     r = np.asarray(r, dtype=float)
     v = np.asarray(v, dtype=float)
     altitude = float(np.linalg.norm(r)) - EARTH_RADIUS
     rho = atmospheric_density(altitude)
-    v_rel = v - np.cross([0.0, 0.0, omega], r)
+    v_rel = v - np.cross([0.0, 0.0, EARTH_ANGULAR_VELOCITY], r)
     v_rel_mag = float(np.linalg.norm(v_rel))
     return -0.5 * rho * v_rel_mag * cd_area_over_mass * v_rel
 

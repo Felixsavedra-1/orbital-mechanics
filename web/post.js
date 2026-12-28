@@ -67,7 +67,7 @@ const post = (() => {
   return {
     exposure: 1,
     setSize(w, h, ratio) {
-      main.setSize(Math.round(w * ratio), Math.round(h * ratio));
+      main.setSize(Math.floor(w * ratio), Math.floor(h * ratio));
       mips.forEach((m, i) => m.setSize(Math.max(2, Math.round(w * ratio) >> (i + 2)), Math.max(2, Math.round(h * ratio) >> (i + 2))));
     },
     render() {

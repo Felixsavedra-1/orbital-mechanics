@@ -34,7 +34,6 @@ class CameraRig {
     this.frame = new THREE.Quaternion();
     this.target = new THREE.Vector3();
     this.limits = { min: 6, max: 400 };
-    this.autoRotate = 0;
     this.tau = 0.5;
     this.snap = true;
     this.side = 1;
@@ -76,17 +75,14 @@ class CameraRig {
     if (mode === 'director' && this.shot) this._frameShot(this.shot);
     else if (PRESET[mode]) this._frameShot(PRESET[mode]);
     else if (mode === 'onboard') Object.assign(this.goal, { az: 0, el: 0, fov: 58 });
+    else if (this._wasOnboard) this.goal.fov = FOV;
     if (mode === 'onboard' || this._wasOnboard) this.snap = true;
     this._wasOnboard = mode === 'onboard';
     this.onChange();
   }
-  reset() {
-    this.held = false;
-    this.setMode(this.mode === 'free' ? 'director' : this.mode);
-  }
+  reset() { this.setMode(this.mode === 'free' ? 'director' : this.mode); }
   _grab() {
     this.drift = null;
-    this.autoRotate = 0;
     if (this.held) return;
     this.held = true;
     this.tau = 0.22;
@@ -158,12 +154,11 @@ class CameraRig {
       g.el += this.spin.y * dt;
       this.spin.multiplyScalar(Math.exp(-dt / 0.45));
     }
-    if (this.drift) {
+    if (this.drift && playback.playing) {
       g.az += (this.drift.az || 0) * dt;
       g.el += (this.drift.el || 0) * dt;
       g.logD += (this.drift.zoom || 0) * dt;
     }
-    g.az += this.autoRotate * dt;
     g.el = Math.max(-1.45, Math.min(1.45, g.el));
     g.logD = Math.max(Math.log(this.limits.min), Math.min(Math.log(this.limits.max), g.logD));
     g.pan.clampLength(0, 0.6);

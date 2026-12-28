@@ -10,15 +10,13 @@ import numpy as np
 
 from constants import MU_SUN
 from astrodynamics.ephemeris import planet_state
-from astrodynamics.lambert import solve_lambert
+from astrodynamics.lambert import SingularTransferError, solve_lambert
 
 _SECONDS_PER_DAY = 86400.0
 
 
 @dataclass
 class TransferOpportunity:
-    """One solved transfer between two planets."""
-
     departure_jd: float
     arrival_jd: float
     tof_days: float
@@ -33,10 +31,7 @@ def solve_transfer(
     arrival_planet: str,
     departure_jd: float,
     tof_days: float,
-    mu: float = MU_SUN,
-    prograde: bool = True,
 ) -> TransferOpportunity:
-    """Solve a single planet-to-planet transfer and return its energy metrics."""
     if not math.isfinite(tof_days) or tof_days <= 0.0:
         raise ValueError("tof_days must be a finite positive number")
 
@@ -44,7 +39,7 @@ def solve_transfer(
     dep = planet_state(departure_planet, departure_jd)
     arr = planet_state(arrival_planet, arrival_jd)
 
-    v1, v2 = solve_lambert(dep.r, arr.r, tof_days * _SECONDS_PER_DAY, mu, prograde)
+    v1, v2 = solve_lambert(dep.r, arr.r, tof_days * _SECONDS_PER_DAY, MU_SUN)
 
     v_inf_dep = float(np.linalg.norm(v1 - dep.v)) / 1000.0
     v_inf_arr = float(np.linalg.norm(v2 - arr.v)) / 1000.0
@@ -64,16 +59,15 @@ def best_transfer(
     arrival_planet: str,
     departure_jds: Iterable[float],
     tof_days_grid: Iterable[float],
-    mu: float = MU_SUN,
-    prograde: bool = True,
 ) -> TransferOpportunity:
     """Minimum total v-infinity transfer over the grid, skipping singular cells."""
     best: TransferOpportunity | None = None
+    tof_days_grid = list(tof_days_grid)
     for dep_jd in departure_jds:
         for tof in tof_days_grid:
             try:
-                candidate = solve_transfer(departure_planet, arrival_planet, dep_jd, tof, mu, prograde)
-            except ValueError:
+                candidate = solve_transfer(departure_planet, arrival_planet, dep_jd, tof)
+            except SingularTransferError:
                 continue
             if best is None or candidate.total_v_inf_km_s < best.total_v_inf_km_s:
                 best = candidate

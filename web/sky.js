@@ -72,7 +72,7 @@ const MILKY_WAY_FRAG = NOISE_GLSL + `
     float disc = exp(-pow(abs(b + warp) / width, 1.35)) * (0.34 + 0.3 * exp(-l * l / 3.5) + 0.75 * core);
     float cloud = 0.45 + 1.1 * fbm(g * 7.0 + 11.0);
     float lanes = smoothstep(0.42, 0.72, fbm(g * vec3(9.0, 9.0, 15.0) + 2.0 * fbm(g * 5.0)));
-    float rift = exp(-pow((b + warp * 1.6) / (0.035 + 0.05 * core), 2.0));
+    float q = (b + warp * 1.6) / (0.035 + 0.05 * core), rift = exp(-q * q);
     float light = disc * cloud * (1.0 - 0.9 * rift * lanes) * (1.0 - 0.35 * lanes);
     vec3 tint = mix(vec3(0.62, 0.74, 1.0), vec3(1.0, 0.87, 0.72), clamp(core + 0.35 * rift, 0.0, 1.0));
     gl_FragColor = vec4(tint * light * 0.062 * (0.7 + 0.6 * fbm(g * 38.0)) + vec3(0.0006, 0.0008, 0.0013), 1.0);

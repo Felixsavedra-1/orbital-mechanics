@@ -48,8 +48,7 @@ function hullMaterial(skin, { color = 0xb4b8bd, roughness = 0.34, metalness = 0.
           bool tiled = false;
         #endif
         if (tiled) {
-          vec2 uv = SKIN == 2 ? vShip.zy : vec2(atan(vShip.x, -vShip.z) * 0.5, vShip.y);
-          if (SKIN == 2) uv.x = vShip.x;
+          vec2 uv = SKIN == 2 ? vShip.xy : vec2(atan(vShip.x, -vShip.z) * 0.5, vShip.y);
           vec3 hex = hexCell(uv * 26.0);
           float gap = mix(1.0, smoothstep(0.0, 0.07, hex.x), fine), tone = cellHash(hex.yz);
           diffuseColor.rgb = vec3(0.016, 0.017, 0.019) * (0.75 + 0.6 * tone * fine) * (0.35 + 0.65 * gap);

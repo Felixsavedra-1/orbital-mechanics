@@ -125,7 +125,7 @@ const bodyNav = {
   },
   show(v) { bodyNavEl.classList.toggle('on', v); },
 };
-bodyNav.build(['Sun', ...EPHEMERIS.planets.map((p) => p.name)]);
+bodyNav.build(['Sun', ...PLANETS.map((p) => p.name)]);
 
 const tip = {
   show(html, x, y) {
@@ -174,7 +174,7 @@ function syncZoomSlider() {
 }
 
 const camButtons = [...document.querySelectorAll('[data-cam]')];
-for (const b of camButtons) b.addEventListener('click', () => { rig.held = false; rig.setMode(b.dataset.cam); b.blur(); });
+for (const b of camButtons) b.addEventListener('click', () => { rig.setMode(b.dataset.cam); b.blur(); });
 rig.onChange = () => {
   for (const b of camButtons) {
     b.classList.toggle('active', b.dataset.cam === rig.mode);

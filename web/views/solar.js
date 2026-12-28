@@ -22,7 +22,7 @@ class SolarView extends View {
     this.root.add(this.belt);
 
     const jd = simClock.jd;
-    this.planets = EPHEMERIS.planets.map((d) => {
+    this.planets = PLANETS.map((d) => {
       this.root.add(makeOrbitLine(orbitAU(d.name, jd).map((p) => auVecToUnits(p))));
       const body = new THREE.Group();
       const globe = d.kind === 'earth' ? makeEarth(d.radius) : d.rings ? makeSaturn(d.radius)
@@ -53,7 +53,7 @@ class SolarView extends View {
   }
   _overview(snap) {
     rig.follow({ anchor: (out) => out.copy(this.origin), frame: (up, fwd) => { up.copy(_YAXIS); fwd.copy(_XAXIS); }, size: () => 1, clear: (p) => this._clear(p, 1.1), min: 25, max: 3000 }, { snap });
-    rig.reset();
+    rig.setMode('director');
     rig.shoot({ az: 0.3, el: 0.40, dist: 540, pan: [0.05, 0], drift: { az: 0.006 }, tau: 1.8 });
   }
 
@@ -89,10 +89,7 @@ class SolarView extends View {
       : `<b>${name}</b><span>${r.toFixed(3)} AU · ${(r * LIGHT_MIN_PER_AU).toFixed(1)} light-min</span>`;
   }
 
-  focusByName(name) {
-    this.ensureBuilt();
-    if (this.byName[name]) this.focusOn(this.byName[name]);
-  }
+  focusByName(name) { this.focusOn(this.byName[name]); }
   focusOn(info) {
     this.focused = info;
     this.labels.setVisible(false);
@@ -107,7 +104,7 @@ class SolarView extends View {
       },
       size: () => info.radius, clear: (p) => this._clear(p, 1.1), min: 1.5, max: 60,
     }, { snap: false });
-    rig.reset();
+    rig.setMode('director');
     rig.shoot({ az: earthward, el: 0.14, dist: info.name === 'Saturn' ? 8.5 : info.name === 'Sun' ? 7 : 5.2, pan: [0.16, 0], drift: { az: 0.035 }, tau: 1.6 });
     bodyNav.setDetail(this._sheet(info.name));
   }

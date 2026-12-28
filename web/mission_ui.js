@@ -21,7 +21,7 @@ const missionUI = {
     this.capEl = missionBar.querySelector('.cap');
     this.segs = [...missionBar.querySelectorAll('.seg')];
     this.segs.forEach((s) => s.addEventListener('click', () => dir.seek(+s.dataset.k)));
-    missionBar.querySelector('[data-act="prev"]').onclick = () => dir.seek(dir.seq.p > 0.15 || dir.done ? dir.idx : dir.idx - 1);
+    missionBar.querySelector('[data-act="prev"]').onclick = () => dir.seek(dir.seq.p > 0.15 ? dir.idx : dir.idx - 1);
     missionBar.querySelector('[data-act="next"]').onclick = () => dir.seek(dir.idx + 1);
     missionBar.querySelector('[data-act="exit"]').onclick = () => dir.stop();
     missionBar.classList.add('on');
@@ -35,7 +35,7 @@ const missionUI = {
       `<div class="ledger"><span>Mission Δv</span><b>0.0</b><small>/ ${dir.dvTotal.toFixed(1)} km/s</small><div class="meter"><i></i></div></div>` +
       '<div class="log"></div>');
     this.rows = [...panelEl.querySelectorAll('.pl-row')];
-    this.rows.forEach((r) => r.addEventListener('click', () => dir.seek(+r.dataset.k)));
+    this.rows.forEach((r) => { r.onclick = () => dir.seek(+r.dataset.k); });
     this.detailEl = panelEl.querySelector('.plan-detail');
     this.dvEl = panelEl.querySelector('.ledger b');
     this.meterEl = panelEl.querySelector('.ledger .meter i');
@@ -47,7 +47,7 @@ const missionUI = {
   enter(dir) {
     const i = dir.idx, ph = dir.phases[i], n = dir.phases.length;
     this.phaseEl.textContent = `${i + 1}/${n} · ${ph.title}`;
-    this.capEl.textContent = ph.sub || '';
+    this.capEl.textContent = ph.sub;
     this.segs.forEach((s, k) => {
       s.classList.toggle('active', k === i);
       s.classList.toggle('done', k < i);
@@ -58,12 +58,12 @@ const missionUI = {
       r.firstChild.textContent = k < i ? '✓' : k + 1;
     });
     this.detailEl.innerHTML =
-      `<div class="pd"><strong>${ph.title}</strong><div class="pd-sub">${ph.sub || ''}</div><p>${ph.detail || ''}</p>` +
+      `<div class="pd"><strong>${ph.title}</strong><div class="pd-sub">${ph.sub}</div><p>${ph.detail}</p>` +
       (ph.dvLabel ? `<span class="pd-metric">${ph.dvLabel}</span>` : '') + '</div>';
   },
   progress(dir, p) {
     this.segs[dir.idx].firstChild.style.transform = `scaleX(${p.toFixed(3)})`;
-    const clock = 'T+ ' + fmtClock(dir.seq.elapsed);
+    const clock = fmtClock(dir.seq.elapsed);
     if (this.clockEl.textContent !== clock) this.clockEl.textContent = clock;
     const dv = dir.dvAt(dir.idx, p).toFixed(1);
     if (dv !== this.dvShown) {
@@ -78,7 +78,7 @@ const missionUI = {
   },
   _logRow(e) {
     const row = document.createElement('div');
-    row.innerHTML = `<span>T+${fmtClock(e.time)}</span>${e.title}`;
+    row.innerHTML = `<span>${fmtClock(e.time)}</span>${e.title}`;
     this.logEl.prepend(row);
     while (this.logEl.children.length > 5) this.logEl.lastChild.remove();
   },
@@ -87,10 +87,10 @@ const missionUI = {
     this.segs.forEach((s) => { s.classList.remove('active'); s.classList.add('done'); s.firstChild.style.transform = 'scaleX(1)'; });
     this.rows.forEach((r) => { r.className = 'pl-row done'; r.firstChild.textContent = '✓'; });
     this.detailEl.innerHTML =
-      `<div class="pd done"><strong>Mission complete</strong><div class="pd-sub">${dir.view.planDone || ''}</div>` +
+      `<div class="pd done"><strong>Mission complete</strong><div class="pd-sub">${dir.view.planDone}</div>` +
       `<div class="stats"><div><b>${dir.dvTotal.toFixed(1)}</b><span>km/s Δv</span></div>` +
       `<div><b>${dir.phases.length}</b><span>phases</span></div>` +
-      `<div><b>${dir.log.length}</b><span>events</span></div></div></div>`;
+      `<div><b>${dir.cues.flat().length}</b><span>events</span></div></div></div>`;
     const btns = missionBar.querySelector('.btns');
     btns.innerHTML = EXPORT_BTNS + '<button class="mb-btn" data-act="replay">↺ Replay</button><button class="mb-btn" data-act="exit">Exit</button>';
     this._bindExport(dir);

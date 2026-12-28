@@ -13,6 +13,7 @@ from scipy.optimize import least_squares
 from astrodynamics.forces import atmospheric_density
 from constants import (
     EARTH_ANGULAR_VELOCITY,
+    EARTH_PARKING_ALTITUDE,
     EARTH_RADIUS,
     MARS_RADIUS,
     MU_EARTH,
@@ -31,10 +32,9 @@ VEHICLE_ASSUMPTIONS = (
     "Aerodynamics: constant Cd per attitude, belly-first L/D 0.35 (estimated)",
     "Mars atmosphere: 0.020 kg/m^3 at the datum, 11.1 km scale height (NASA Mars fact sheet)",
     "Lunar terminal descent runs below Raptor's minimum throttle, standing in for landing thrusters",
-    "Planar flight, no winds, instantaneous engine transients",
+    "Planar flight, no winds, instantaneous engine transients, Mars rotation (240 m/s at the equator) ignored",
 )
 
-# State vector: radius, downrange angle, radial speed, transverse speed (inertial), mass.
 _R, _TH, _VR, _VT, _M = range(5)
 
 
@@ -58,8 +58,6 @@ MOON = Body(MU_MOON, MOON_RADIUS, lambda _h: 0.0)
 
 @dataclass(frozen=True)
 class Control:
-    """What the guidance commands at an instant."""
-
     pitch: float
     thrust: float = 0.0
     drag_area: float = 0.0     # Cd * A, m^2
@@ -93,8 +91,6 @@ Guidance = Callable[[Flight], Control]
 
 @dataclass
 class Profile:
-    """Sampled flight. Every array has one entry per time sample."""
-
     name: str
     t: np.ndarray
     altitude: np.ndarray
@@ -200,16 +196,16 @@ def _handoff(previous: float, command: float, elapsed: float, duration: float) -
     return previous + (command - previous) * _smoothstep(elapsed / duration)
 
 
-def earth_ascent(target_altitude: float = 200e3) -> Profile:
+def earth_ascent() -> Profile:
     """Liftoff to a circular parking orbit: gravity turn, hot staging, linear-tangent steering."""
-    r_target = EARTH.radius + target_altitude
+    r_target = EARTH.radius + EARTH_PARKING_ALTITUDE
     v_target = math.sqrt(EARTH.mu / r_target)
     ship_mass = SHIP_DRY + SHIP_PROPELLANT + ASCENT_PAYLOAD
     booster_burnout = ship_mass + BOOSTER_DRY + BOOSTER_RESERVE
 
     def fly(kick: float, tan0: float, rate: float, burn: float) -> _Recorder:
         rec = _Recorder("earthAscent", EARTH,
-                        [EARTH.radius + 0.1, 0.0, 0.0, EARTH.surface_speed, booster_burnout + BOOSTER_PROPELLANT - BOOSTER_RESERVE])
+                        [EARTH.radius + 0.1, 0.0, 0.0, EARTH.surface_speed, ship_mass + BOOSTER_DRY + BOOSTER_PROPELLANT])
 
         def booster(pitch: Callable[[Flight], float]) -> Guidance:
             def guide(f: Flight) -> Control:
@@ -268,9 +264,9 @@ LUNAR_MASS = 330e3
 LUNAR_GATE = (400.0, -32.0)   # altitude and climb rate handed to the vertical terminal descent
 
 
-def lunar_descent(start_altitude: float = 15_000.0, orbit_altitude: float = 100_000.0) -> Profile:
+def lunar_descent() -> Profile:
     """Perilune to touchdown with ZEM/ZEV guidance (Guo, Hawkins & Wie, JGCD 36(3), 2013)."""
-    rp, ra = MOON.radius + start_altitude, MOON.radius + orbit_altitude
+    rp, ra = MOON.radius + 15e3, MOON.radius + 100e3
     v0 = math.sqrt(MOON.mu * (2.0 / rp - 2.0 / (rp + ra)))
     burn = 195.0
     gate_altitude, gate_climb = LUNAR_GATE
@@ -311,12 +307,12 @@ FLIP_SECONDS = 7.0
 IGNITION_THROTTLE = 0.90
 
 
-def mars_landing(entry_speed: float, entry_angle_deg: float, cruise_altitude: float = 5_000.0) -> Profile:
+def mars_landing(entry_speed: float, entry_angle_deg: float) -> Profile:
     """Belly-first lifting entry, flip and landing burn from the 125 km interface."""
     angle = math.radians(entry_angle_deg)
 
     def belly(f: Flight) -> Control:
-        sink_goal = -min(120.0, max(5.0, (f.altitude - cruise_altitude) / 60.0)) if f.speed > GLIDE_END_SPEED else -400.0
+        sink_goal = -min(120.0, max(5.0, (f.altitude - 5e3) / 60.0)) if f.speed > GLIDE_END_SPEED else -400.0
         bank = max(-1.0, min(1.0, (sink_goal - f.climb) / 60.0))
         return Control(BELLY_PITCH, 0.0, BELLY_DRAG_AREA, bank * BELLY_LD * BELLY_DRAG_AREA)
 
@@ -338,5 +334,6 @@ def mars_landing(entry_speed: float, entry_angle_deg: float, cruise_altitude: fl
     rec.fly(landing, LANDING_ISP, 0.2, until=lambda f: f.altitude - 0.02)
     rec.mark("Touchdown")
     profile = rec.profile()
-    profile.events.insert(1, (float(profile.t[np.argmax(profile.acceleration)]), "Peak deceleration"))
+    entry = profile.t < t_flip
+    profile.events.insert(1, (float(profile.t[entry][np.argmax(profile.acceleration[entry])]), "Peak deceleration"))
     return profile

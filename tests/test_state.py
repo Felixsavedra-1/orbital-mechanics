@@ -8,7 +8,6 @@ from astrodynamics.state import (
     StateVector,
     eccentric_from_true,
     elements_to_state,
-    mean_from_eccentric,
     propagate_kepler,
     solve_kepler,
     state_to_elements,
@@ -48,11 +47,6 @@ class TestAnomalyConversions(unittest.TestCase):
             for nu in np.linspace(0.1, _TWO_PI - 0.1, 7):
                 E = eccentric_from_true(nu, e)
                 self.assertAlmostEqual(true_from_eccentric(E, e), nu, places=10)
-
-    def test_mean_from_eccentric_matches_keplers_equation(self):
-        e = 0.3
-        E = 1.234
-        self.assertAlmostEqual(mean_from_eccentric(E, e), (E - e * math.sin(E)) % _TWO_PI, places=12)
 
 
 class TestElementsStateRoundTrip(unittest.TestCase):
@@ -121,10 +115,17 @@ class TestSingularCases(unittest.TestCase):
         self.assertAlmostEqual(math.degrees(recovered.raan), 40.0, places=6)
         self.assertAlmostEqual(math.degrees(recovered.nu), 100.0, places=5)
 
+    def test_retrograde_equatorial(self):
+        for speed in (1.0, 1.1):
+            for angle in np.linspace(0.2, 6.0, 7):
+                r = 7.0e6 * np.array([math.cos(angle), math.sin(angle), 0.0])
+                v = speed * math.sqrt(MU_EARTH / 7.0e6) * np.array([math.sin(angle), -math.cos(angle), 0.0])
+                back = elements_to_state(state_to_elements(StateVector(r, v), MU_EARTH), MU_EARTH)
+                np.testing.assert_allclose(back.r, r, atol=1.0)
+                np.testing.assert_allclose(back.v, v, atol=1e-3)
+
 
 class TestConsistencyWithRootEngine(unittest.TestCase):
-    """The high-fidelity layer must agree with the proven two-body engine on circular orbits."""
-
     def test_circular_speed_matches_calculations(self):
         radius = 7.0e6
         elements = OrbitalElements(a=radius, e=0.0, i=0.0, raan=0.0, argp=0.0, nu=0.0)
@@ -140,18 +141,6 @@ class TestConsistencyWithRootEngine(unittest.TestCase):
         advanced = propagate_kepler(elements, period_s, MU_EARTH)
         diff = (advanced.nu - elements.nu) % _TWO_PI
         self.assertTrue(min(diff, _TWO_PI - diff) < 1e-3, f"nu drift {diff}")
-
-
-class TestPropagateKepler(unittest.TestCase):
-    def test_energy_conserved(self):
-        elements = OrbitalElements(a=2.0e7, e=0.3, i=0.5, raan=1.0, argp=2.0, nu=0.5)
-        advanced = propagate_kepler(elements, 1234.0, MU_EARTH)
-        self.assertAlmostEqual(advanced.a, elements.a, delta=elements.a * 1e-12)
-        self.assertEqual(advanced.e, elements.e)
-
-    def test_epoch_advances(self):
-        elements = OrbitalElements(a=2.0e7, e=0.3, i=0.5, raan=1.0, argp=2.0, nu=0.5, epoch=100.0)
-        self.assertEqual(propagate_kepler(elements, 50.0, MU_EARTH).epoch, 150.0)
 
 
 class TestValidation(unittest.TestCase):

@@ -1,6 +1,6 @@
 import math
 
-from constants import G, STANDARD_GRAVITY
+from constants import G
 
 _M_PER_KM = 1000.0
 _S_PER_HOUR = 3600.0
@@ -91,11 +91,3 @@ def calculate_hohmann_delta_v(
         - calculate_vis_viva_velocity(r2_m, a, central_mass_kg, gravitational_constant)
     )
     return dv1, dv2
-
-
-def calculate_mass_ratio(delta_v_ms: float, isp_s: float) -> float:
-    """Tsiolkovsky mass ratio m0/mf = exp(delta_v / (Isp * g0)), with delta_v in m/s and Isp in s."""
-    if not math.isfinite(delta_v_ms) or delta_v_ms < 0:
-        raise ValueError("delta_v_ms must be a finite non-negative number")
-    require_positive_finite("isp_s", isp_s)
-    return math.exp(delta_v_ms / (isp_s * STANDARD_GRAVITY))

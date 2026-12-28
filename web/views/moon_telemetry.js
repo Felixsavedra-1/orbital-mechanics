@@ -39,11 +39,8 @@ function lunarSteps(F) {
 }
 
 function lunarTelemetry(F, view, idx, p) {
-  const P = PHYS, delay = (km) => ['Radio delay', fmtDelay(km / P.C)];
-  if (idx === 0) {
-    const f = flight.at('earthAscent', view.ascentPlay.at(p));
-    return { ...profileState('earthAscent', f, f.t), spdLabel: 'Speed · ground', note: f.t < view.kit.sepT ? 'Super Heavy · gravity turn' : 'Starship · linear-tangent steering' };
-  }
+  const P = PHYS;
+  if (idx === 0) return ascentTelemetry(view, p, 0);
   if (idx <= 2) {
     const met = idx === 1 ? F.ascent + p * F.period : F.ascent + F.period + p * (F.tTLI - F.ascent - F.period), moved = smooth01((p - DOCK) / (1 - DOCK));
     return { met, source: 'model', alt: PARK_KM * 1000, spd: F.vLEO * 1000, note: idx === 1 ? 'Circular orbit · vis-viva' : p < DOCK ? 'Rendezvous in the same orbit' : 'Docked · cryogenic transfer',
@@ -52,20 +49,20 @@ function lunarTelemetry(F, view, idx, p) {
   if (idx === 3) {
     const k = smooth01(window01(p, 0.05, 0.9));
     return { met: F.tTLI + p * F.burn, source: 'model', alt: PARK_KM * 1000, spd: (F.vLEO + k * F.dvTLI) * 1000, note: 'TLI burn · Raptor Vacuum',
-      extra: [['Distance to Moon', fmtKm(F.rel(0).d)], delay(F.rP)] };
+      extra: [['Distance to Moon', fmtKm(F.rel(0).d)], radioDelay(F.rP)] };
   }
   const coasting = F.tTLI + F.burn;
   if (idx === 4) {
     const t = p * F.tSOI, s = F.rel(t);
     return { met: coasting + t, source: 'model', altLabel: 'Altitude · Earth', alt: (s.st.r - P.R_EARTH) * 1000, spdLabel: 'Speed · Earth-relative', spd: Math.hypot(s.st.vr, s.st.vt) * 1000,
-      note: 'Coasting on the transfer ellipse · Kepler', extra: [['Distance to Moon', fmtKm(s.d)], delay(s.st.r)] };
+      note: 'Coasting on the transfer ellipse · Kepler', extra: [['Distance to Moon', fmtKm(s.d)], radioDelay(s.st.r)] };
   }
   const s = p * view.planPhases[5].dur, arrive = coasting + F.tSOI, labels = { altLabel: 'Altitude · lunar', spdLabel: 'Speed · Moon-relative' };
   if (s < LUNAR.approach) {
     const x = s / LUNAR.approach, r = Math.exp(Math.log(P.SOI_MOON) + (Math.log(F.rLLO) - Math.log(P.SOI_MOON)) * smooth01(x));
-    const v = hypV(P.MU_MOON, r, F.vinf) + (F.vLLO - F.vPeri) * smooth01((x - 0.7) / 0.27);
-    return { met: arrive + F.tApp - hyperTime(P.MU_MOON, F.rLLO, F.vinf, r), source: 'model', ...labels, alt: (r - P.R_MOON) * 1000, spd: v * 1000, extra: [delay(P.MOON_DIST)],
-      note: x < 0.7 ? 'Hyperbolic approach inside the Moon’s sphere of influence' : 'Lunar orbit insertion burn' };
+    const v = hypV(P.MU_MOON, r, F.vinf) + (F.vLLO - F.vPeri) * smooth01((x - LUNAR.brake) / 0.27);
+    return { met: arrive + F.tApp - hyperTime(P.MU_MOON, F.rLLO, F.vinf, r), source: 'model', ...labels, alt: (r - P.R_MOON) * 1000, spd: v * 1000, extra: [radioDelay(P.MOON_DIST)],
+      note: x < LUNAR.brake ? 'Hyperbolic approach inside the Moon’s sphere of influence' : 'Lunar orbit insertion burn' };
   }
   const u = (s - LUNAR.approach) / LUNAR.descent, f = flight.at('lunarDescent', view.descentPlay.at(clamp01(u)));
   const down = u >= 1, state = profileState('lunarDescent', f, arrive + F.tApp + PDI_COAST + f.t + Math.max(0, s - LUNAR.approach - LUNAR.descent));

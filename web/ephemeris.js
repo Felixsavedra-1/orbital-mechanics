@@ -1,17 +1,15 @@
 'use strict';
 
-const EPHEMERIS = {
-  planets: [
-    { name: 'Mercury', radius: 1.0, color: 0xaaaaaa, kind: 'rocky', tilt: 0.03,  dayH: 1407.6 },
-    { name: 'Venus',   radius: 1.8, color: 0xddb96e, kind: 'venus', tilt: 177.4, dayH: 5832.5 },
-    { name: 'Earth',   radius: 1.9, color: 0x2f6ab3, kind: 'earth', tilt: 23.44, dayH: 23.93 },
-    { name: 'Mars',    radius: 1.2, color: 0xb5400a, kind: 'rocky', tilt: 25.19, dayH: 24.62 },
-    { name: 'Jupiter', radius: 6.0, color: 0xc88b3a, kind: 'gas',   tilt: 3.13,  dayH: 9.93 },
-    { name: 'Saturn',  radius: 5.2, color: 0xe4d191, kind: 'gas',   tilt: 26.73, dayH: 10.66, rings: true },
-    { name: 'Uranus',  radius: 3.5, color: 0x9bc4e2, kind: 'gas',   tilt: 97.77, dayH: 17.24 },
-    { name: 'Neptune', radius: 3.3, color: 0x3e52ba, kind: 'gas',   tilt: 28.32, dayH: 16.11 },
-  ],
-};
+const PLANETS = [
+  { name: 'Mercury', radius: 1.0, tilt: 0.03, dayH: 1407.6 },
+  { name: 'Venus', radius: 1.8, tilt: 177.4, dayH: 5832.5 },
+  { name: 'Earth', radius: 1.9, kind: 'earth', tilt: 23.44, dayH: 23.93 },
+  { name: 'Mars', radius: 1.2, tilt: 25.19, dayH: 24.62 },
+  { name: 'Jupiter', radius: 6.0, kind: 'gas', tilt: 3.13, dayH: 9.93 },
+  { name: 'Saturn', radius: 5.2, kind: 'gas', tilt: 26.73, dayH: 10.66, rings: true },
+  { name: 'Uranus', radius: 3.5, kind: 'gas', tilt: 97.77, dayH: 17.24 },
+  { name: 'Neptune', radius: 3.3, kind: 'gas', tilt: 28.32, dayH: 16.11 },
+];
 
 // Standish (JPL approx_pos), valid 1800–2050: J2000 [a AU, e, I°, L°, ϖ°, Ω°] and rates per century.
 const ELEMENTS = {
@@ -93,7 +91,6 @@ const simClock = {
   advance(days) {
     this.jd += days;
     if (this.jd >= JD_MAX) this.jd = JD_MIN + (this.jd - JD_MAX);
-    if (this.jd < JD_MIN) this.jd = JD_MAX - (JD_MIN - this.jd);
   },
 };
 

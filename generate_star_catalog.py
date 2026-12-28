@@ -36,9 +36,9 @@ def render(features: list[dict]) -> str:
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit("usage: generate_star_catalog.py <stars.6.json>")
-    with open(sys.argv[1]) as fh:
+    with open(sys.argv[1], encoding="utf-8") as fh:
         features = json.load(fh)["features"]
-    with open(_OUTPUT, "w") as fh:
+    with open(_OUTPUT, "w", encoding="utf-8") as fh:
         fh.write(render(features))
     print(f"Wrote {_OUTPUT}: {len(features)} stars")
 

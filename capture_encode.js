@@ -6,9 +6,9 @@ const FPS = 10;
 const VIEWPORT = { width: 1440, height: 810, deviceScaleFactor: 1 };
 
 // Per-frame palettes avoid banding; gifsicle --lossy above 15 streaks the night sky.
-function gifWriter(file, width) {
-  const filter = `scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=single:max_colors=128[p];[b][p]paletteuse=new=1:dither=none:diff_mode=rectangle`;
-  const ffmpeg = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'png', '-framerate', String(FPS), '-i', '-', '-filter_complex', filter, '-loop', '0', file],
+function gifWriter(file, width, fps = FPS) {
+  const filter = `scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=single:max_colors=128[p];[b][p]paletteuse=new=1:dither=none`;
+  const ffmpeg = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'png', '-framerate', String(fps), '-i', '-', '-filter_complex', filter, '-loop', '0', file],
     { stdio: ['pipe', 'inherit', 'inherit'] });
   const finished = new Promise((resolve, reject) => {
     ffmpeg.on('error', reject);
@@ -22,9 +22,9 @@ function gifWriter(file, width) {
 }
 
 // Virtual time keeps GIF frames evenly spaced however long a screenshot takes.
-async function openDashboard(browser) {
+async function openDashboard(browser, viewport) {
   const page = await browser.newPage();
-  await page.setViewport(VIEWPORT);
+  await page.setViewport(viewport);
   await page.evaluateOnNewDocument(() => {
     localStorage.setItem('orbit.hinted', '1');
     let now = 0;
@@ -43,18 +43,19 @@ async function openDashboard(browser) {
   return page;
 }
 
-async function capture(file, width, script) {
+async function capture(file, width, script, { viewport = VIEWPORT, fps = FPS, transparent = false } = {}) {
   const browser = await puppeteer.launch({ args: ['--no-sandbox', '--enable-gpu', '--ignore-gpu-blocklist'], protocolTimeout: 120000 });
   try {
-    const page = await openDashboard(browser), gif = gifWriter(path.join(__dirname, file), width);
+    const page = await openDashboard(browser, viewport), gif = gifWriter(path.join(__dirname, file), width, fps);
     const pump = (ms) => page.evaluate((total) => { for (let t = 0; t < total; t += 50) __tick(50); }, ms);   // animate() clamps dt at 50 ms
+    const shoot = async () => gif.add(await page.screenshot({ type: 'png', omitBackground: transparent }));
     const film = async (ms) => {
-      for (let t = 0; t < ms; t += 1000 / FPS) {
-        await pump(1000 / FPS);
-        await gif.add(await page.screenshot({ type: 'png' }));
+      for (let t = 0; t < ms; t += 1000 / fps) {
+        await pump(1000 / fps);
+        await shoot();
       }
     };
-    await script({ page, pump, film });
+    await script({ page, pump, film, shoot });
     await gif.finish();
     console.log(`Saved ${file}`);
   } finally {
@@ -62,4 +63,4 @@ async function capture(file, width, script) {
   }
 }
 
-module.exports = { capture };
+module.exports = { capture, gifWriter };

@@ -31,7 +31,6 @@ class TestMainCLI(unittest.TestCase):
         self.assertIn("--PLANET ORBITAL VELOCITY & PERIOD DATA--", output)
         self.assertIn("--EARTH ORBITAL SYSTEMS--", output)
         self.assertIn("--CONCEPT STATIONS--", output)
-        self.assertIn("--MARS BASE CONCEPT--", output)
         self.assertIn("--HOHMANN TRANSFER ORBITS--", output)
 
     def test_json_format(self):

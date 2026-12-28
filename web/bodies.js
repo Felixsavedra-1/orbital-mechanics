@@ -336,7 +336,7 @@ function makeSun(radius) {
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
   }));
   group.add(core, corona);
-  group.userData = { core, mat, spin(a) { core.rotation.y += a; } };
+  group.userData = { mat, spin(a) { core.rotation.y += a; } };
   return group;
 }
 

@@ -41,39 +41,36 @@ function marsSteps(F) {
 }
 
 function marsTelemetry(F, view, idx, p) {
-  const P = PHYS, T = MARS_TIMELINE, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * P.AU, delay = (km) => ['Radio delay', fmtDelay(km / P.C)];
+  const P = PHYS, T = MARS_TIMELINE, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * P.AU;
   const marsRange = () => dist(F.at('mars', F.tof), F.at('earth', F.tof));
-  if (idx === 0) {
-    const f = flight.at('earthAscent', view.ascentPlay.at(p));
-    return { ...profileState('earthAscent', f, T.launch + f.t), spdLabel: 'Speed · ground', note: f.t < view.kit.sepT ? 'Super Heavy · gravity turn' : 'Starship · linear-tangent steering' };
-  }
+  if (idx === 0) return ascentTelemetry(view, p, T.launch);
   if (idx === 1) {
     const from = T.launch + F.ascent;
     return { met: from + p * (T.tlc - from), source: 'model', alt: PARK_KM * 1000, spd: circV(P.MU_EARTH, P.R_EARTH + PARK_KM) * 1000, note: p < DOCK ? 'Rendezvous in the same orbit' : 'Docked · cryogenic transfer',
       extra: [['Propellant transfer', p < DOCK ? 'Closing' : `${Math.round(100 * smooth01((p - DOCK) / (1 - DOCK)))} %`]] };
   }
-  if (idx === 2) return { met: T.tlc + p * (T.moon - T.tlc), source: 'model', note: p < 0.24 ? 'Trans-lunar injection' : p < 0.7 ? 'Coasting to the Moon' : 'Landing and refuelling', extra: [delay(P.MOON_DIST)] };
+  if (idx === 2) return { met: T.tlc + p * (T.moon - T.tlc), source: 'model', note: p < 0.24 ? 'Trans-lunar injection' : p < 0.7 ? 'Coasting to the Moon' : 'Landing and refuelling', extra: [radioDelay(P.MOON_DIST)] };
   if (idx === 3) {
     const k = smooth01(p);
-    return { met: -T.lunarAscent * (1 - p), source: 'model', altLabel: 'Altitude · lunar', alt: 1e5 * k, spdLabel: 'Speed · Moon-relative', spd: F.vEsc * k * 1000, note: 'Lunar ascent to escape', extra: [delay(P.MOON_DIST)] };
+    return { met: -T.lunarAscent * (1 - p), source: 'model', altLabel: 'Altitude · lunar', alt: 1e5 * k, spdLabel: 'Speed · Moon-relative', spd: F.vEsc * k * 1000, note: 'Lunar ascent to escape', extra: [radioDelay(P.MOON_DIST)] };
   }
   if (idx === 4) {
     return { met: p * T.tmi, source: 'model', altLabel: 'Earth distance', alt: P.MOON_DIST * 1000, spdLabel: 'Speed · Earth-relative', spd: (F.vMoon + F.tmiDv * smooth01(p)) * 1000,
-      note: 'Trans-Mars injection from lunar distance', extra: [delay(P.MOON_DIST)] };
+      note: 'Trans-Mars injection from lunar distance', extra: [radioDelay(P.MOON_DIST)] };
   }
   if (idx === 5) {
-    const prog = view._cruiseProg(p), tau = clamp01(prog / 0.92) * F.tSOI, craft = F.at('craft', tau), earth = Math.hypot(dist(craft, F.at('earth', tau)), P.MOON_DIST);
-    return { met: Math.max(tau, T.tmi), source: 'eph', spdLabel: 'Speed · heliocentric', spd: F.at('vel', tau) * 1000, note: 'On the solved Lambert arc · heliocentric J2000',
-      extra: [['Sun distance', `${Math.hypot(...craft).toFixed(3)} AU`], ['Earth distance', fmtKm(earth)], ['Mars distance', fmtKm(dist(craft, F.at('mars', tau)))], delay(earth)] };
+    const tau = view.cruiseTime(p), craft = F.at('craft', tau), earth = Math.hypot(dist(craft, F.at('earth', tau)), P.MOON_DIST);
+    return { met: tau, source: 'eph', spdLabel: 'Speed · heliocentric', spd: F.at('vel', tau) * 1000, note: 'On the solved Lambert arc · heliocentric J2000',
+      extra: [['Sun distance', `${Math.hypot(...craft).toFixed(3)} AU`], ['Earth distance', fmtKm(earth)], ['Mars distance', fmtKm(dist(craft, F.at('mars', tau)))], radioDelay(earth)] };
   }
   const labels = { altLabel: 'Altitude · Mars', spdLabel: 'Speed · Mars-relative' }, far = marsRange(), entryMet = F.tSOI + F.tApp;
   const hyperbola = (x) => {
     const r = Math.exp(Math.log(P.SOI_MARS) + (Math.log(F.rEI) - Math.log(P.SOI_MARS)) * smooth01(x));
     return { met: entryMet - (F.tHyp(r) - F.tHyp(F.rEI)), alt: (r - P.R_MARS) * 1000, spd: hypV(P.MU_MARS, r, MISSION_ARC.meta.v_inf_arrive_km_s) * 1000 };
   };
-  const LMO = { source: 'model', ...labels, alt: 200e3, spd: F.vLMO * 1000, extra: [delay(far)] };
+  const LMO = { source: 'model', ...labels, alt: 200e3, spd: F.vLMO * 1000, extra: [radioDelay(far)] };
   if (idx === 6) {
-    if (p < 0.3) return { ...hyperbola(p / 0.3), source: 'model', ...labels, note: 'Hyperbolic approach inside Mars’s sphere of influence', extra: [delay(far)] };
+    if (p < 0.3) return { ...hyperbola(p / 0.3), source: 'model', ...labels, note: 'Hyperbolic approach inside Mars’s sphere of influence', extra: [radioDelay(far)] };
     const k = smooth01(window01(p, 0.3, 0.9));
     return { ...LMO, met: entryMet + k * 3600, alt: 125e3 + 75e3 * k, spd: (F.vEI + (F.vLMO - F.vEI) * k) * 1000, note: 'Aerocapture and trim burn' };
   }
@@ -83,7 +80,7 @@ function marsTelemetry(F, view, idx, p) {
   const s = p * view.planPhases[8].dur, orbital = view.profile === 'marsOrbital', name = view.profile, start = orbital ? undock + T.deorbitCoast : entryMet;
   if (s < EDL.deorbit) {
     const x = s / EDL.deorbit;
-    if (!orbital) return { ...hyperbola(x), source: 'model', ...labels, note: 'Hyperbolic approach inside Mars’s sphere of influence', extra: [delay(far)] };
+    if (!orbital) return { ...hyperbola(x), source: 'model', ...labels, note: 'Hyperbolic approach inside Mars’s sphere of influence', extra: [radioDelay(far)] };
     const k = smooth01(x);
     return { ...LMO, met: undock + x * T.deorbitCoast, alt: 200e3 - 75e3 * k, spd: F.vLMO * 1000 + (FLIGHT_PROFILES.marsOrbital.spd[0] - F.vLMO * 1000) * k, note: x < 0.5 ? 'Deorbit burn' : 'Coasting to the entry interface' };
   }

@@ -6,13 +6,58 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      summary: ${{ steps.summary.outputs.summary }}
+      python: ${{ steps.summary.outputs.python }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt   # numpy/scipy for the astrodynamics layer
-      - run: python3 -m unittest discover -s tests -v
+      - name: Run tests
+        shell: bash   # turns on pipefail, so a failing test still fails this step
+        run: python3 -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/tests.log"
+      - name: Summarise for badges
+        id: summary
+        if: always()
+        run: |
+          summary=$(tail -n 5 "$RUNNER_TEMP/tests.log" | grep -E '^(Ran [0-9]+ tests?|OK|FAILED)' | tr '\n' ' ' || true)
+          echo "summary=$summary" >> "$GITHUB_OUTPUT"
+          echo "python=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" >> "$GITHUB_OUTPUT"
+
+  badges:
+    needs: test
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: badges
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Draw badges
+        env:
+          CI_RESULT: ${{ needs.test.result }}
+          SUMMARY: ${{ needs.test.outputs.summary }}
+          PYTHON_VERSION: ${{ needs.test.outputs.python }}
+        run: |
+          printf '%s\n' "$SUMMARY" > "$RUNNER_TEMP/summary.txt"
+          python3 generate_badges.py --ci-result "$CI_RESULT" --test-log "$RUNNER_TEMP/summary.txt" \
+            --python-version "$PYTHON_VERSION" --output "$RUNNER_TEMP/badges"
+      - name: Publish to the badges branch
+        run: |
+          git switch --orphan badges
+          cp "$RUNNER_TEMP"/badges/*.svg .
+          git add -- *.svg
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Update badges"
+          git push --force origin badges

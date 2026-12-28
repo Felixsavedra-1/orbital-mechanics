@@ -50,6 +50,11 @@ function profileState(name, f, met) {
   const { mass } = FLIGHT_PROFILES[name];
   return { met, source: 'sim', profile: name, t: f.t, alt: f.alt, spd: f.spd, acc: f.acc, thr: f.thr, q: f.q, mass: f.mass, burned: name === 'earthAscent' ? null : mass[0] - f.mass };
 }
+function ascentTelemetry(view, p, t0) {
+  const f = flight.at('earthAscent', view.ascentPlay.at(p));
+  return { ...profileState('earthAscent', f, t0 + f.t), spdLabel: 'Speed · ground', note: f.t < view.kit.sepT ? 'Super Heavy · gravity turn' : 'Starship · linear-tangent steering' };
+}
+const radioDelay = (km) => ['Radio delay', fmtDelay(km / PHYS.C)];
 function stateRows(s) {
   const rows = [['Mission time', fmtMET(s.met)]];
   if (s.alt != null) rows.push([s.altLabel || 'Altitude', fmtAlt(s.alt)]);
@@ -64,9 +69,9 @@ function stateRows(s) {
 
 const telemetryCard = {
   el: document.querySelector('#telemetry'), keys: '', last: -1e9,
-  update(state, force = false) {
+  update(state) {
     const now = performance.now();
-    if (!force && now - this.last < 100) return;
+    if (now - this.last < 100) return;
     this.last = now;
     const rows = stateRows(state), keys = rows.map((r) => r[0]).join() + state.source;
     if (keys !== this.keys) {

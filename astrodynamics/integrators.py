@@ -13,7 +13,7 @@ from astrodynamics.forces import ForceModel
 
 @dataclass
 class Trajectory:
-    """Sampled propagation result. r and v are (N, 3); t is (N,)."""
+    """r and v are (N, 3); t is (N,)."""
 
     t: np.ndarray
     r: np.ndarray
@@ -37,7 +37,6 @@ def propagate(
     rtol: float = 1e-10,
     atol: float = 1e-12,
 ) -> Trajectory:
-    """Propagate an initial state over t_span under force_model using DOP853."""
     r0 = np.asarray(r0, dtype=float).reshape(3)
     v0 = np.asarray(v0, dtype=float).reshape(3)
     t0, t1 = t_span

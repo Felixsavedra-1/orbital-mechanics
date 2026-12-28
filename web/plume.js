@@ -34,14 +34,12 @@ function makePlume(y, radius = 0.34) {
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     }));
     m.frustumCulled = false;
-    m.userData.plumePart = true;
     return m;
   };
   const plume = new THREE.Group();
   plume.add(layer(0.5, 9, 1), layer(1.0, 2.4, 0));
   plume.position.y = y;
   plume.visible = false;
-  plume.userData.plumePart = true;
   return plume;
 }
 
@@ -82,7 +80,6 @@ function makeEntryGlow() {
   }));
   glow.frustumCulled = false;
   glow.visible = false;
-  glow.userData.plumePart = true;
   return glow;
 }
 function setGlow(glow, heat) {

@@ -8,19 +8,13 @@ from report import REPORT_SCHEMA_VERSION, _format_period, collect_records, rende
 
 class TestReportContracts(unittest.TestCase):
     def test_all_section_record_counts_and_order(self):
-        # planets: 8 velocity + 8 period = 16
-        # earth:   2 velocity + 2 period + 1 distance + 1 escape velocity = 6
-        # concepts: 2
-        # mars-base: 8
-        # transfers: 2 transfers × 3 records (departure, arrival, total) = 6
         records = collect_records("all")
         sections = [record.section for record in records]
 
-        self.assertEqual(len(records), 38)
+        self.assertEqual(len(records), 30)
         self.assertEqual(sections.count("planets"), 16)
         self.assertEqual(sections.count("earth"), 6)
         self.assertEqual(sections.count("concepts"), 2)
-        self.assertEqual(sections.count("mars-base"), 8)
         self.assertEqual(sections.count("transfers"), 6)
         self.assertEqual(records[0].label, "Mercury orbital velocity")
         self.assertEqual(records[-1].label, "Earth-Mars total Δv")
@@ -71,16 +65,6 @@ class TestReportContracts(unittest.TestCase):
         self.assertEqual(rows[0]["section"], "concepts")
         self.assertTrue(rows[0]["label"].startswith("Concept station"))
 
-    def test_csv_none_exported_as_empty_field(self):
-        csv_text = render_report("mars-base", "csv")
-        reader = csv.DictReader(io.StringIO(csv_text))
-        rows = list(reader)
-        for row in rows:
-            self.assertNotEqual(
-                row["value_num"], "None",
-                "value_num None must export as empty string, not the string 'None'",
-            )
-
     def test_invalid_section_raises_value_error(self):
         with self.assertRaises(ValueError):
             collect_records("asteroids")
@@ -97,7 +81,6 @@ class TestReportContracts(unittest.TestCase):
         payload = json.loads(raw)
         self.assertEqual(payload["report_schema_version"], REPORT_SCHEMA_VERSION)
         self.assertEqual(payload["section"], "all")
-        self.assertEqual(len(payload["records"]), 38)
         self.assertIn("data_sources", payload)
         self.assertIn("assumptions", payload)
 

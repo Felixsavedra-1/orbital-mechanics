@@ -1,31 +1,33 @@
 # Orbital Mechanics Engine
 
-![The solar system dashboard, flying from the full system to Saturn and then Earth](dashboard.gif)
-
 <p align="center">
-  <a href="https://github.com/Felixsavedra-1/orbital-mechanics-simulator/actions/workflows/ci.yml"><img src="https://github.com/Felixsavedra-1/orbital-mechanics-simulator/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-  <img src="https://img.shields.io/badge/tests-153%20passing-brightgreen.svg" alt="153 tests passing">
-  <img src="https://img.shields.io/badge/python-3.12-blue.svg" alt="Python 3.12">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey.svg" alt="MIT license"></a>
+  <img src="dashboard.gif" width="100%" alt="The solar system dashboard, flying from the full system to Saturn and then Earth">
+  <img src="moon-mission.gif" width="100%" alt="Moon mission: hot staging, tanker docking, trans-lunar injection, lunar approach and landing">
+  <img src="mars-mission.gif" width="100%" alt="Mars mission: hot staging, lunar departure, cruise, depot docking, atmospheric entry and landing">
 </p>
 
-<table>
-<tr>
-<td width="50%"><img src="moon-mission.gif" width="100%" alt="Moon mission: hot staging, tanker docking, trans-lunar injection, lunar approach and landing"></td>
-<td width="50%"><img src="mars-mission.gif" width="100%" alt="Mars mission: hot staging, lunar departure, cruise, depot docking, atmospheric entry and landing"></td>
-</tr>
-</table>
+<p align="center">
+  <a href="https://github.com/Felixsavedra-1/orbital-mechanics/actions/workflows/ci.yml"><img src="https://raw.githubusercontent.com/Felixsavedra-1/orbital-mechanics/badges/ci.svg" alt="CI status"></a>
+  <a href="https://github.com/Felixsavedra-1/orbital-mechanics/actions/workflows/ci.yml"><img src="https://raw.githubusercontent.com/Felixsavedra-1/orbital-mechanics/badges/tests.svg" alt="Test results"></a>
+  <a href="requirements.txt"><img src="https://raw.githubusercontent.com/Felixsavedra-1/orbital-mechanics/badges/python.svg" alt="Python version"></a>
+  <a href="LICENSE"><img src="https://raw.githubusercontent.com/Felixsavedra-1/orbital-mechanics/badges/license.svg" alt="MIT license"></a>
+</p>
 
-- **Real launch windows:** finds the 28 October 2026 departure to Mars, a 310-day flight.
-- **Simulated flight:** launch and landings account for gravity, thrust, fuel use and, where there is air, drag.
-- **Checked against NASA JPL data:** Earth's position is within about 1,300 km.
-- **Nothing to build:** the core engine needs only Python, and the dashboard opens in a browser.
+<p align="center">
+  <a href="https://felixsavedra-1.github.io/orbital-mechanics/solar_system.html"><picture><source media="(prefers-color-scheme: dark)" srcset="launch.gif"><img src="launch-light.gif" width="64" alt="Launch the live dashboard"></picture></a><br>
+  [click to launch]
+</p>
+
+- **A real launch window:** a Lambert solver searches departure dates and flight times, and finds 28 October 2026, a 310-day flight.
+- **Flown, not animated:** ascent and landings are integrated from thrust, gravity, fuel use and, where there is air, drag.
+- **Checked against NASA JPL:** Earth's position is within about 1,300 km, roughly a tenth of Earth's width.
+- **Nothing to build:** open one HTML file, or run one Python command.
 
 ## Quick start
 
 ```bash
-git clone https://github.com/Felixsavedra-1/orbital-mechanics-simulator.git
-cd orbital-mechanics-simulator
+git clone https://github.com/Felixsavedra-1/orbital-mechanics.git
+cd orbital-mechanics
 open solar_system.html     # 3D dashboard (or double-click the file)
 python3 main.py            # text report
 ```
@@ -74,7 +76,7 @@ python3 main.py --section mission    # Earth to Mars launch window
 
 | Flag | Options |
 |---|---|
-| `--section` | `all` · `planets` · `earth` · `concepts` · `mars-base` · `transfers` · `mission` |
+| `--section` | `all` · `planets` · `earth` · `concepts` · `transfers` · `mission` |
 | `--format` | `text` · `json` · `csv` |
 | `--output` | File path. Prints to the terminal if omitted. |
 
@@ -111,7 +113,6 @@ Python solves the Mars transfer, the ascent and the landings, and saves them as 
 | Orbital period | `T = 2π √(r³ / GM)` |
 | Escape velocity | `v = √(2GM / r)` |
 | Speed on an ellipse | `v = √(GM (2/r − 1/a))` |
-| Propellant mass ratio | `m₀/m = exp(Δv / (Isp · g₀))` |
 | Launch window | Lambert solver over a grid of departure dates and flight times |
 | Perturbed orbits | DOP853 integration with J2–J6 gravity, drag, solar pressure and third bodies |
 | Launch and landing | DOP853 integration of thrust, gravity, drag, lift and mass flow |
@@ -159,7 +160,7 @@ pip install -r requirements.txt
 python3 -m unittest discover -s tests
 ```
 
-153 tests cover the formulas, report formats, orbit solvers and powered flight. Results are compared with textbook examples (Curtis) and saved JPL Horizons vectors.
+The tests cover the formulas, report formats, orbit solvers and powered flight. Results are compared with textbook examples (Curtis) and saved JPL Horizons vectors.
 
 </details>
 

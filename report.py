@@ -26,21 +26,32 @@ VALUE_WIDTH = 14
 _YEARS_THRESHOLD_DAYS = 365.25 * 2
 
 REPORT_TITLE = "PLANET ORBITAL SIMULATION & SPACE EXPLORATION GUIDE"
-REPORT_SCHEMA_VERSION = "1.2.0"
-SECTION_ORDER = ["planets", "earth", "concepts", "mars-base", "transfers"]
-# "mission" runs a live Lambert/porkchop search (needs numpy/scipy), so it is an
-# explicit opt-in section, deliberately excluded from the default "all" aggregation to
-# keep that path pure-stdlib and its record count stable.
+REPORT_SCHEMA_VERSION = "2.0.0"
+SECTION_ORDER = ["planets", "earth", "concepts", "transfers"]
+# "mission" needs numpy/scipy; "all" must stay stdlib-only.
 VALID_SECTIONS = ["all", *SECTION_ORDER, "mission"]
 VALID_OUTPUT_FORMATS = ["text", "json", "csv"]
 SECTION_TITLES = {
     "planets": "PLANET ORBITAL VELOCITY & PERIOD DATA",
     "earth": "EARTH ORBITAL SYSTEMS",
     "concepts": "CONCEPT STATIONS",
-    "mars-base": "MARS BASE CONCEPT",
     "transfers": "HOHMANN TRANSFER ORBITS",
     "mission": "EARTH-MARS TRANSFER OPPORTUNITY (LAMBERT/PORKCHOP)",
 }
+
+ASSUMPTIONS = [
+    "Circular orbit approximation: v = sqrt(GM/r)",
+    "Orbital period from Kepler's third law: T = 2*pi*sqrt(r^3/GM)",
+    "Moon distance is semi-major axis (actual range 356,500-406,700 km)",
+    "ISS altitude is approximate mean as of 2024-Q1",
+    "Perturbations and eccentricity ignored except where noted",
+]
+MISSION_ASSUMPTIONS = [
+    "Elliptical, inclined planet orbits from JPL approximate elements (1800-2050)",
+    "Single-revolution two-body transfer about the Sun; planetary gravity ignored in cruise",
+    "Launch window searched in 10-day steps over departure date and flight time",
+    "Impulsive burns; launch, landing and gravity losses excluded",
+]
 
 
 @dataclass
@@ -60,7 +71,6 @@ def _metric(section: str, label: str, value_num: float, unit: str,
 
 
 def _format_period(period_hours: float) -> tuple[str, str]:
-    """Scale a period to a readable (value, unit) pair: minutes/hours/days/years."""
     days = period_hours / 24
     if days >= _YEARS_THRESHOLD_DAYS:
         return f"{days / 365.25:.1f}", "Earth years"
@@ -91,7 +101,7 @@ def _body_orbit_records(section: str, bodies: list[OrbitalBody]) -> list[MetricR
     return records
 
 
-def _planet_velocity_records() -> list[MetricRecord]:
+def _planet_records() -> list[MetricRecord]:
     return _body_orbit_records("planets", PLANETS)
 
 
@@ -113,20 +123,6 @@ def _concept_station_records() -> list[MetricRecord]:
     return records
 
 
-def _mars_base_records() -> list[MetricRecord]:
-    note = "Conceptual — not engineering-specified"
-    return [
-        MetricRecord("mars-base", "Location", "TBD", note=note),
-        MetricRecord("mars-base", "Primary habitation", "TBD", note="Target crew habitat sizing"),
-        MetricRecord("mars-base", "Core systems", "Habitat, life support, power, landing pad", note=note),
-        MetricRecord("mars-base", "Life support", "Radiation shielding, water extraction, O2 generation", note=note),
-        MetricRecord("mars-base", "Power profile", "Nuclear primary, solar secondary, battery reserve", note=note),
-        MetricRecord("mars-base", "Safety controls", "Pressure auto-seal, dust airlocks, evacuation protocols", note=note),
-        MetricRecord("mars-base", "Crew capacity", "TBD", note=note),
-        MetricRecord("mars-base", "Mission duration", "TBD", note=note),
-    ]
-
-
 def _transfer_records() -> list[MetricRecord]:
     records = []
     for transfer in TRANSFER_ORBITS:
@@ -143,54 +139,43 @@ def _transfer_records() -> list[MetricRecord]:
     return records
 
 
-# Fixed Earth->Mars search grid (covers the 2026 and 2028 opportunities) so the
-# mission report is deterministic: 10-day departure steps, 100-360 day flight times.
-_MISSION_SEARCH_START = datetime(2026, 1, 1, tzinfo=timezone.utc)
-_MISSION_DEP_STEP_DAYS = 10.0
-_MISSION_DEP_COUNT = 117
-_MISSION_TOF_DAYS = [100.0 + 10.0 * k for k in range(27)]
+def find_mission_transfer():
+    """Lowest-energy Earth-Mars transfer over a fixed grid covering the 2026 and 2028 windows."""
+    from astrodynamics.ephemeris import datetime_to_jd
+    from astrodynamics.porkchop import best_transfer
+
+    start_jd = datetime_to_jd(datetime(2026, 1, 1, tzinfo=timezone.utc))
+    return best_transfer("Earth", "Mars",
+                         departure_jds=[start_jd + 10.0 * k for k in range(117)],
+                         tof_days_grid=[100.0 + 10.0 * k for k in range(27)])
 
 
 def _mission_records() -> list[MetricRecord]:
-    """Optimal Earth-Mars transfer; imports numpy/scipy lazily to keep the default report stdlib-only."""
-    from astrodynamics.ephemeris import datetime_to_jd, jd_to_datetime
+    from astrodynamics.ephemeris import jd_to_datetime
     from astrodynamics.mission_design import mission_delta_v
-    from astrodynamics.porkchop import best_transfer
 
-    start_jd = datetime_to_jd(_MISSION_SEARCH_START)
-    departure_jds = [start_jd + _MISSION_DEP_STEP_DAYS * k for k in range(_MISSION_DEP_COUNT)]
-    best = best_transfer("Earth", "Mars", departure_jds, _MISSION_TOF_DAYS)
+    best = find_mission_transfer()
     budget = mission_delta_v(best)
 
-    dep_date = jd_to_datetime(best.departure_jd).date().isoformat()
-    arr_date = jd_to_datetime(best.arrival_jd).date().isoformat()
-    method = "Lambert + approx. JPL ephemeris"
-    impulsive = "Impulsive; excludes finite-burn/gravity losses and EDL"
+    def date(label: str, jd: float) -> MetricRecord:
+        return MetricRecord("mission", label, jd_to_datetime(jd).date().isoformat(),
+                            jd, "UTC", "Lambert + approx. JPL ephemeris")
+
     return [
-        MetricRecord("mission", "Optimal departure (Earth)", dep_date,
-                     value_num=round(best.departure_jd, 4), unit="JD", note=method),
-        MetricRecord("mission", "Optimal arrival (Mars)", arr_date,
-                     value_num=round(best.arrival_jd, 4), unit="JD", note=method),
-        MetricRecord("mission", "Time of flight", f"{best.tof_days:.0f}",
-                     value_num=round(best.tof_days, 1), unit="days"),
-        MetricRecord("mission", "Departure C3", f"{best.c3_km2_s2:.2f}",
-                     value_num=round(best.c3_km2_s2, 2), unit="km^2/s^2", note="Launch energy"),
-        MetricRecord("mission", "Departure v-infinity", f"{best.v_inf_depart_km_s:.2f}",
-                     value_num=round(best.v_inf_depart_km_s, 3), unit="km/s"),
-        MetricRecord("mission", "Arrival v-infinity", f"{best.v_inf_arrive_km_s:.2f}",
-                     value_num=round(best.v_inf_arrive_km_s, 3), unit="km/s"),
-        MetricRecord("mission", "Total v-infinity", f"{best.total_v_inf_km_s:.2f}",
-                     value_num=round(best.total_v_inf_km_s, 3), unit="km/s",
-                     note="First-order delta-v proxy (departure + arrival)"),
-        MetricRecord("mission", "Injection delta-v", f"{budget.injection_m_s / 1000.0:.2f}",
-                     value_num=round(budget.injection_m_s / 1000.0, 3), unit="km/s",
-                     note="200 km Earth parking orbit -> departure hyperbola"),
-        MetricRecord("mission", "Capture delta-v", f"{budget.capture_m_s / 1000.0:.2f}",
-                     value_num=round(budget.capture_m_s / 1000.0, 3), unit="km/s",
-                     note="Arrival hyperbola -> 400 km circular Mars orbit"),
-        MetricRecord("mission", "Total mission delta-v", f"{budget.total_m_s / 1000.0:.2f}",
-                     value_num=round(budget.total_m_s / 1000.0, 3), unit="km/s",
-                     note=impulsive),
+        date("Optimal departure (Earth)", best.departure_jd),
+        date("Optimal arrival (Mars)", best.arrival_jd),
+        _metric("mission", "Time of flight", best.tof_days, "days", 0),
+        _metric("mission", "Departure C3", best.c3_km2_s2, "km^2/s^2", 2, "Launch energy"),
+        _metric("mission", "Departure v-infinity", best.v_inf_depart_km_s, "km/s", 2),
+        _metric("mission", "Arrival v-infinity", best.v_inf_arrive_km_s, "km/s", 2),
+        _metric("mission", "Total v-infinity", best.total_v_inf_km_s, "km/s", 2,
+                "First-order delta-v proxy (departure + arrival)"),
+        _metric("mission", "Injection delta-v", budget.injection_m_s / 1000.0, "km/s", 2,
+                "200 km Earth parking orbit -> departure hyperbola"),
+        _metric("mission", "Capture delta-v", budget.capture_m_s / 1000.0, "km/s", 2,
+                "Arrival hyperbola -> 400 km circular Mars orbit"),
+        _metric("mission", "Total mission delta-v", budget.total_m_s / 1000.0, "km/s", 2,
+                "Impulsive; excludes finite-burn/gravity losses and EDL"),
     ]
 
 
@@ -210,10 +195,9 @@ def collect_records(section: str) -> list[MetricRecord]:
     """MetricRecords for the given section, ordered per SECTION_ORDER (renderers rely on this)."""
     _validate_section(section)
     by_section = {
-        "planets": _planet_velocity_records,
+        "planets": _planet_records,
         "earth": _earth_orbit_records,
         "concepts": _concept_station_records,
-        "mars-base": _mars_base_records,
         "transfers": _transfer_records,
         "mission": _mission_records,
     }
@@ -260,17 +244,11 @@ def render_json(section: str) -> str:
             "gravitational_constant": "CODATA 2018",
             "astronomical_unit": "IAU 2012 Resolution B2",
             "solar_mass": "IAU 2015 Resolution B3",
-            "planetary_semi_major_axes": "JPL Horizons, epoch J2000.0",
+            "planetary_semi_major_axes": "JPL approximate elements (Standish), J2000",
             "earth_moon_iss_data": "NASA fact sheets (2024)",
             "data_validation_date": DATA_VALIDATION_DATE,
         },
-        "assumptions": [
-            "Circular orbit approximation: v = sqrt(GM/r)",
-            "Orbital period from Kepler's third law: T = 2*pi*sqrt(r^3/GM)",
-            "Moon distance is semi-major axis (actual range 356,500-406,700 km)",
-            "ISS altitude is approximate mean as of 2024-Q1",
-            "Perturbations and eccentricity ignored except where noted",
-        ],
+        "assumptions": MISSION_ASSUMPTIONS if section == "mission" else ASSUMPTIONS,
         "records": records,
     }
     return json.dumps(payload, indent=2)
@@ -294,7 +272,6 @@ def render_csv(section: str) -> str:
 
 
 def render_report(section: str, output_format: str) -> str:
-    """Dispatch to the renderer for output_format; section is validated by collect_records."""
     _validate_output_format(output_format)
     renderers = {
         "text": render_text,

@@ -7,23 +7,19 @@ class View {
     scene.add(this.root);
     this.labels = new LabelSet();
     this.labels.setVisible(false);
-    this.built = false;
     this.hud = '';
     this.sun = new THREE.Vector4(0, 0, 0, 1);
-    this.exposure = 1;
-    this.stars = 1;
   }
-  ensureBuilt() { if (!this.built) { this.build(); this.built = true; } }
   activate() {
-    this.ensureBuilt();
+    if (!this.built) { this.build(); this.built = true; }
     this.root.visible = true;
     this.labels.setVisible(true);
     this.light();
   }
   light() {
     SUN.value.copy(this.sun);
-    sky.setGain(this.stars);
-    post.exposure = this.exposure;
+    sky.setGain(1);
+    post.exposure = 1;
   }
   deactivate() {
     this.root.visible = false;
@@ -45,7 +41,6 @@ class MissionView extends View {
     this.fwd = new THREE.Vector3(1, 0, 0);
     this.site = null;
     this.rattle = 0;
-    this.activeStep = -1;
     const eye = { p: new THREE.Vector3(0.1, 2.35, 0.74), l: new THREE.Vector3(-0.1, -2.2, 0.62) };
     this.subject = {
       anchor: (out) => out.set(0, this.site ? 0.6 : this.stacked ? -3.4 : 1.1, 0).applyMatrix4(this.flyer.matrixWorld),
@@ -69,8 +64,8 @@ class MissionView extends View {
   activate() {
     super.activate();
     this.reel = new Reel(this, this.reelOrder);
-    this.restart();
     rig.follow(this.subject);
+    this.restart();
   }
   restart() {
     this.prepare(this.reel);
@@ -104,6 +99,12 @@ class MissionView extends View {
     rig.snap = true;
   }
 
+  ascend(p, angle) {
+    const { kit } = this;
+    kit.ascent(this.ascentPlay.at(p), angle);
+    this.stacked = kit.sample.t < kit.sepT;
+    this.rattle = kit.sample.thr * (1 - 0.8 * smooth01(kit.sample.alt / 60000));
+  }
   land(kind, name, play, secs, s) {
     this.enterSite(kind);
     const f = this.sample = flight.at(name, play.at(clamp01(s / secs)), this.sample), P = FLIGHT_PROFILES[name];
@@ -140,13 +141,13 @@ class MissionView extends View {
 
   update(dt, speed) {
     this.animate(dt, speed);
-    if (this.director.active || this.director.done) this.director.update(dt);
+    if (this.director.running) this.director.update(dt);
     else {
       this.reel.update(dt * speed);
       this._narrate();
     }
     if (!this.site) post.exposure += (1 + 1.6 * (1 - this.sunlit()) - post.exposure) * (1 - Math.exp(-dt / 0.7));
-    const seq = this.director.active || this.director.done ? this.director.seq : this.reel;
+    const seq = this.director.running ? this.director.seq : this.reel;
     telemetryCard.update(this.telemetry(seq.idx, seq.p));
   }
   _narrate() {

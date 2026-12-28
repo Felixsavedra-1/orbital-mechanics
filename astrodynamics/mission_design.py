@@ -9,7 +9,6 @@ from constants import (
     EARTH_PARKING_ALTITUDE,
     EARTH_RADIUS,
     MARS_CAPTURE_ALTITUDE,
-    MARS_CAPTURE_ECCENTRICITY,
     MARS_RADIUS,
     MU_EARTH,
     MU_MARS,
@@ -17,46 +16,26 @@ from constants import (
 from astrodynamics.porkchop import TransferOpportunity
 
 
-def injection_delta_v(v_inf: float, mu: float, r_park: float) -> float:
-    """Burn (m/s) from a circular parking orbit onto the departure hyperbola (Curtis Eq. 8.41)."""
-    if mu <= 0.0 or r_park <= 0.0:
-        raise ValueError("mu and r_park must be positive")
-    v_hyperbola = math.sqrt(v_inf * v_inf + 2.0 * mu / r_park)
-    v_circular = math.sqrt(mu / r_park)
-    return v_hyperbola - v_circular
-
-
-def capture_delta_v(v_inf: float, mu: float, r_capture: float, e_capture: float = 0.0) -> float:
-    """Periapsis burn (m/s) from the arrival hyperbola into the target orbit (Curtis Eq. 8.66)."""
-    if mu <= 0.0 or r_capture <= 0.0:
-        raise ValueError("mu and r_capture must be positive")
-    if not 0.0 <= e_capture < 1.0:
-        raise ValueError("e_capture must satisfy 0 <= e < 1")
-    v_hyperbola = math.sqrt(v_inf * v_inf + 2.0 * mu / r_capture)
-    v_capture_orbit = math.sqrt((1.0 + e_capture) * mu / r_capture)
-    return v_hyperbola - v_capture_orbit
+def hyperbolic_burn(v_inf: float, mu: float, radius: float) -> float:
+    """Burn (m/s) between a circular orbit and a hyperbola with its periapsis there (Curtis Eq. 8.41)."""
+    if mu <= 0.0 or radius <= 0.0:
+        raise ValueError("mu and radius must be positive")
+    return math.sqrt(v_inf * v_inf + 2.0 * mu / radius) - math.sqrt(mu / radius)
 
 
 @dataclass
 class DeltaVBudget:
-    """Impulsive delta-v budget for one transfer opportunity (m/s)."""
-
     injection_m_s: float
     capture_m_s: float
-    total_m_s: float
+
+    @property
+    def total_m_s(self) -> float:
+        return self.injection_m_s + self.capture_m_s
 
 
-def mission_delta_v(
-    opportunity: TransferOpportunity,
-    mu_depart: float = MU_EARTH,
-    r_park: float = EARTH_RADIUS + EARTH_PARKING_ALTITUDE,
-    mu_arrive: float = MU_MARS,
-    r_capture: float = MARS_RADIUS + MARS_CAPTURE_ALTITUDE,
-    e_capture: float = MARS_CAPTURE_ECCENTRICITY,
-) -> DeltaVBudget:
-    """Impulsive injection + capture delta-v for a solved transfer (Earth->Mars defaults)."""
-    v_inf_dep = opportunity.v_inf_depart_km_s * 1000.0
-    v_inf_arr = opportunity.v_inf_arrive_km_s * 1000.0
-    injection = injection_delta_v(v_inf_dep, mu_depart, r_park)
-    capture = capture_delta_v(v_inf_arr, mu_arrive, r_capture, e_capture)
-    return DeltaVBudget(injection_m_s=injection, capture_m_s=capture, total_m_s=injection + capture)
+def mission_delta_v(opportunity: TransferOpportunity) -> DeltaVBudget:
+    """Earth parking orbit to low Mars orbit."""
+    return DeltaVBudget(
+        hyperbolic_burn(opportunity.v_inf_depart_km_s * 1000.0, MU_EARTH, EARTH_RADIUS + EARTH_PARKING_ALTITUDE),
+        hyperbolic_burn(opportunity.v_inf_arrive_km_s * 1000.0, MU_MARS, MARS_RADIUS + MARS_CAPTURE_ALTITUDE),
+    )

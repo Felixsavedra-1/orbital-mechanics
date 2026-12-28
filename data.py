@@ -24,7 +24,7 @@ class TransferOrbit(NamedTuple):
     note: str = ""
 
 
-# Semi-major axes (AU) from JPL Horizons, epoch J2000.0
+# AU at J2000, JPL approximate elements (Standish)
 PLANET_SEMIMAJOR_AXIS_AU: list[tuple[str, float]] = [
     ("Mercury", 0.38709927),
     ("Venus",   0.72333566),
@@ -56,8 +56,7 @@ def _find_planet(name: str) -> OrbitalBody:
 EARTH_ORBITAL_RADIUS = _find_planet("Earth").orbital_radius_m
 MARS_ORBITAL_RADIUS = _find_planet("Mars").orbital_radius_m
 
-# Lower-bound separation: Mars at perihelion, Earth at aphelion (coplanar heuristic).
-# Not actual minimum conjunction distance; see constants.py for eccentricity sources.
+# Mars at perihelion, Earth at aphelion, coplanar: a lower bound, never reached.
 EARTH_MARS_MIN_SEPARATION_LOWER_BOUND = (
     MARS_ORBITAL_RADIUS * (1 - MARS_ECCENTRICITY) - EARTH_ORBITAL_RADIUS * (1 + EARTH_ECCENTRICITY)
 )
