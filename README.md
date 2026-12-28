@@ -7,10 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Felixsavedra-1/orbital-mechanics/actions/workflows/ci.yml"><img src="https://raw.githubusercontent.com/Felixsavedra-1/orbital-mechanics/badges/ci.svg" alt="CI status"></a>
-  <a href="https://github.com/Felixsavedra-1/orbital-mechanics/actions/workflows/ci.yml"><img src="https://raw.githubusercontent.com/Felixsavedra-1/orbital-mechanics/badges/tests.svg" alt="Test results"></a>
-  <a href="requirements.txt"><img src="https://raw.githubusercontent.com/Felixsavedra-1/orbital-mechanics/badges/python.svg" alt="Python version"></a>
-  <a href="LICENSE"><img src="https://raw.githubusercontent.com/Felixsavedra-1/orbital-mechanics/badges/license.svg" alt="MIT license"></a>
+  <a href="https://github.com/Felixsavedra-1/orbital-mechanics/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Felixsavedra-1/orbital-mechanics/ci.yml?branch=main&style=flat-square&label=tests&labelColor=0A0A0B" alt="Test status"></a>
+  <a href="requirements.txt"><img src="https://img.shields.io/badge/Python_3.12-0A0A0B?style=flat-square&logo=python" alt="Python 3.12"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0A0A0B?style=flat-square&labelColor=0A0A0B" alt="MIT license"></a>
 </p>
 
 <p align="center">
