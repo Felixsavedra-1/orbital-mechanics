@@ -2,8 +2,7 @@
 
 <p align="center">
   <img src="dashboard.gif" width="100%" alt="The solar system dashboard, flying from the full system to Saturn and then Earth">
-  <img src="moon-mission.gif" width="100%" alt="Moon mission: hot staging, tanker docking, trans-lunar injection, lunar approach and landing">
-  <img src="mars-mission.gif" width="100%" alt="Mars mission: hot staging, lunar departure, cruise, depot docking, atmospheric entry and landing">
+  <img src="missions.gif" width="100%" alt="Moon and Mars missions: hot staging, tanker docking, lunar landing, then lunar departure, depot docking, atmospheric entry and Mars landing">
 </p>
 
 <p align="center">
