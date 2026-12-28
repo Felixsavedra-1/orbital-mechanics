@@ -6,7 +6,6 @@
   "scripts": {
     "capture": "node capture_gif.js",
     "capture:launch": "node capture_launch_gif.js",
-    "capture:vr03": "node capture_vr03_gif.js",
     "capture:missions": "node capture_mission_gifs.js"
   },
   "dependencies": {

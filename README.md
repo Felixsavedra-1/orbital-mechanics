@@ -12,38 +12,36 @@
 </p>
 
 <p align="center">
-  <a href="https://felixsavedra-1.github.io/orbital-mechanics/solar_system.html"><picture><source media="(prefers-color-scheme: dark)" srcset="launch.gif"><img src="launch-light.gif" width="64" alt="Launch the live dashboard"></picture><br>
+  <a href="https://felixsavedra-1.github.io/orbital-mechanics/solar_system.html"><picture><source media="(prefers-color-scheme: dark)" srcset="launch.gif"><img src="launch-light.gif" width="48" alt="Launch the live dashboard"></picture><br>
   <picture><source media="(prefers-color-scheme: dark)" srcset="launch-text.svg"><img src="launch-text-light.svg" width="220" alt="click to launch"></picture></a>
 </p>
 
-- **A real launch window:** a Lambert solver searches departure dates and flight times, and finds 28 October 2026, a 310-day flight.
-- **Flown, not animated:** ascent and landings are integrated from thrust, gravity, fuel use and, where there is air, drag.
-- **Checked against NASA JPL:** Earth's position is within about 1,300 km, roughly a tenth of Earth's width.
-- **Nothing to build:** open one HTML file, or run one Python command.
+- **Mission design:** a Lambert solver searches the 2026 and 2028 windows for the lowest-energy flight to Mars. It leaves on 28 October 2026 and takes 310 days.
+- **Flight:** ascent and landings are integrated from thrust, gravity, fuel use and, where there is air, drag.
+- **Evidence:** checked against textbook examples and NASA JPL Horizons. Earth's position agrees within about 1,300 km, a tenth of its width.
 
 ## Quick start
+
+Open the [live page](https://felixsavedra-1.github.io/orbital-mechanics/solar_system.html), or run it yourself:
 
 ```bash
 git clone https://github.com/Felixsavedra-1/orbital-mechanics.git
 cd orbital-mechanics
-open solar_system.html     # 3D dashboard (or double-click the file)
-python3 main.py            # text report
-```
 
-The dashboard needs an internet connection to load Three.js and the planet textures.
+open solar_system.html     # 3D dashboard, needs an internet connection
+python3 main.py            # text report, needs no installs
+```
 
 ## Details
 
 <details>
-<summary><b>Using the dashboard</b></summary>
+<summary><b>Dashboard controls</b></summary>
 
 <br>
 
 - **Solar System:** the planets at their real positions for today's date. Click one for its orbit and physical data.
 - **Moon:** launch, refueling, transfer and landing, in six phases.
 - **Mars:** a nine-phase mission by way of the Moon, on the 2026 launch window.
-
-On the Moon and Mars tabs, **Mission Plan** plays the full mission. The mission bar jumps between phases and exports the flight data as CSV or JSON.
 
 | Control | Action |
 |---|---|
@@ -57,10 +55,12 @@ On the Moon and Mars tabs, **Mission Plan** plays the full mission. The mission 
 | `[` `]` | Previous or next phase |
 | `?` | All shortcuts |
 
+On the Moon and Mars tabs, the mission bar jumps between phases and exports the flight data as CSV or JSON.
+
 </details>
 
 <details>
-<summary><b>Command-line reports</b></summary>
+<summary><b>Reports and code</b></summary>
 
 <br>
 
@@ -74,18 +74,9 @@ python3 main.py --section mission    # Earth to Mars launch window
 
 | Flag | Options |
 |---|---|
-| `--section` | `all` · `planets` · `earth` · `concepts` · `transfers` · `mission` |
+| `--section` | `all` (without `mission`) · `planets` · `earth` · `concepts` · `transfers` · `mission` |
 | `--format` | `text` · `json` · `csv` |
 | `--output` | File path. Prints to the terminal if omitted. |
-
-`all` leaves out `mission`, so the default report needs no installs.
-
-</details>
-
-<details>
-<summary><b>How it works</b></summary>
-
-<br>
 
 | Part | Role |
 |---|---|
@@ -96,24 +87,41 @@ python3 main.py --section mission    # Earth to Mars launch window
 | `generate_*.py` | Write the data files the dashboard reads |
 | `solar_system.html`, `web/` | 3D dashboard (Three.js) |
 
-Python solves the Mars transfer, the ascent and the landings, and saves them as data files. The dashboard plays those files back, so the ship and its telemetry come from the same numbers.
+Python solves the Mars transfer, the ascent and the landings, and saves them as data files. The dashboard plays those files back.
+
+Run the tests with `python3 -m unittest discover -s tests`, after installing the requirements.
 
 </details>
 
 <details>
-<summary><b>Physics and sources</b></summary>
+<summary><b>Methods</b></summary>
 
 <br>
 
-| Quantity | Method |
+| Question | Method |
 |---|---|
-| Orbital velocity | `v = √(GM / r)` |
-| Orbital period | `T = 2π √(r³ / GM)` |
-| Escape velocity | `v = √(2GM / r)` |
-| Speed on an ellipse | `v = √(GM (2/r − 1/a))` |
-| Launch window | Lambert solver over a grid of departure dates and flight times |
-| Perturbed orbits | DOP853 integration with J2–J6 gravity, drag, solar pressure and third bodies |
-| Launch and landing | DOP853 integration of thrust, gravity, drag, lift and mass flow |
+| How fast is a circular orbit? | `v = √(GM / r)` |
+| How long does one orbit take? | `T = 2π √(r³ / GM)` |
+| How fast must a ship go to escape? | `v = √(2GM / r)` |
+| How fast is it on an ellipse? | `v = √(GM (2/r − 1/a))` |
+| When should it leave for Mars? | Lambert solver over departure dates and flight times in 10-day steps, choosing the lowest total v∞ |
+| How do real orbits drift? | DOP853 integration with J2–J6 gravity, drag, solar pressure and third bodies |
+| How does it launch and land? | DOP853 integration of thrust, gravity, drag, lift and mass flow |
+
+v∞ is the speed left over after escaping a planet, summed here for departure and arrival. DOP853 is an eighth-order Runge–Kutta integrator with adaptive steps.
+
+</details>
+
+<details>
+<summary><b>Accuracy, data and limits</b></summary>
+
+<br>
+
+| Compared with JPL Horizons, January 2027 | Difference |
+|---|---|
+| Earth position | about 1,300 km |
+| Mars position | about 10,300 km |
+| Earth's orbit propagated for 7 days | about 14 km |
 
 | Data | Source |
 |---|---|
@@ -121,23 +129,9 @@ Python solves the Mars transfer, the ascent and the landings, and saves them as 
 | Astronomical unit, solar mass | IAU 2012 B2, IAU 2015 B3 |
 | Planet positions | JPL approximate elements (Standish), 1800–2050 |
 | Planet, Earth and Moon data | NASA fact sheets |
+| Textbook examples | Curtis, *Orbital Mechanics for Engineering Students* |
 | Planet textures | [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), three.js and threex.planets |
 | Stars | Hipparcos catalogue, via d3-celestial (BSD-3-Clause) |
-
-</details>
-
-<details>
-<summary><b>Accuracy and limits</b></summary>
-
-<br>
-
-Compared with JPL Horizons on 1 January 2027:
-
-| Check | Difference |
-|---|---|
-| Earth position | about 1,300 km |
-| Mars position | about 10,300 km |
-| Earth's orbit propagated for 7 days | about 14 km |
 
 - The default report treats orbits as circular. The `mission` section uses full elliptical orbits.
 - Mission Δv assumes instant burns. It leaves out launch, landing and gravity losses.
@@ -148,29 +142,8 @@ Compared with JPL Horizons on 1 January 2027:
 
 </details>
 
-<details>
-<summary><b>Tests</b></summary>
-
-<br>
-
-```bash
-pip install -r requirements.txt
-python3 -m unittest discover -s tests
-```
-
-The tests cover the formulas, report formats, orbit solvers and powered flight. Results are compared with textbook examples (Curtis) and saved JPL Horizons vectors.
-
-</details>
-
 ---
 
-<table align="center" width="100%">
-<tr>
-<td width="50%" align="center" valign="middle">
-  <img src="VRcompany.png" width="92%" alt="Vedra Research" />
-</td>
-<td width="50%" align="center" valign="middle">
-  <img src="vr03-orbit.gif" width="92%" alt="VR-03 — Orbital Mechanics Engine: Earth→Mars Hohmann transfer, spacecraft riding the minimum-energy ellipse past the Sun" />
-</td>
-</tr>
-</table>
+<p align="center">
+  <img src="VRcompany.png" width="250" alt="Vedra Research">
+</p>
