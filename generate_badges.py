@@ -4,10 +4,9 @@ import random
 import re
 from pathlib import Path
 
-SCALE = 2           # px per font pixel
-HEIGHT = 28         # px
-PAD = 10            # px
-DIVIDER = 12        # px
+HEIGHT = 11         # px
+PAD = 3             # px
+DIVIDER = 4         # px
 
 PLATE = "#0b0b0f"
 PLATE_LINE = "#101016"
@@ -20,7 +19,6 @@ RED = "#ff3b4e"
 RED_WORN = "#b32637"
 WHITE = "#ece8e1"
 WHITE_WORN = "#9a968f"
-SHADOW = "#5c1420"
 
 # 5x7 glyphs, one row per group, "1" = lit
 FONT = {
@@ -78,23 +76,18 @@ def text_pixels(text):
     return lit, max(x - 1, 0)
 
 
-def draw_text(grid, lit, left, colour, worn, rng, shadow=None):
-    top = (HEIGHT - 7 * SCALE) // 2
-    cells = [(left + x * SCALE + i, top + y * SCALE + j)
-             for x, y in lit for i in range(SCALE) for j in range(SCALE)]
-    if shadow:
-        for x, y in cells:
-            grid[y + 1][x + 1] = shadow
-    for x, y in cells:
-        grid[y][x] = worn if rng.random() < 0.06 else colour
+def draw_text(grid, lit, left, colour, worn, rng):
+    top = (HEIGHT - 7) // 2
+    for x, y in lit:
+        grid[top + y][left + x] = worn if rng.random() < 0.06 else colour
 
 
 def render_badge(label, value, alert=False):
     rng = random.Random(label)
     label_lit, label_width = text_pixels(label)
     value_lit, value_width = text_pixels(value)
-    split = PAD + label_width * SCALE + PAD
-    width = split + DIVIDER + value_width * SCALE + PAD
+    split = PAD + label_width + PAD
+    width = split + DIVIDER + value_width + PAD
 
     grid = []
     for y in range(HEIGHT):
@@ -111,16 +104,16 @@ def render_badge(label, value, alert=False):
             else:
                 colour = PLATE_LINE if line else PLATE
                 colour = GRIT if rng.random() < 0.03 else colour
-            if edge - 3 <= x < edge:
+            if x == edge - 1:
                 colour = RED if rng.random() > 0.12 else FRAME
             row.append(colour)
         grid.append(row)
 
-    draw_text(grid, label_lit, PAD, WHITE, WHITE_WORN, rng, SHADOW)
+    draw_text(grid, label_lit, PAD, WHITE, WHITE_WORN, rng)
     if alert:
         draw_text(grid, value_lit, split + DIVIDER, PLATE, PLATE, rng)
     else:
-        draw_text(grid, value_lit, split + DIVIDER, RED, RED_WORN, rng, SHADOW)
+        draw_text(grid, value_lit, split + DIVIDER, RED, RED_WORN, rng)
 
     for x in range(width):
         grid[0][x] = grid[-1][x] = FRAME
@@ -135,7 +128,7 @@ def chip_edges(grid, rng):
     for row in (0, HEIGHT - 1):
         x = 0
         while x < width:
-            run = rng.randint(1, 5) if rng.random() < 0.06 else 0
+            run = rng.randint(1, 2) if rng.random() < 0.06 else 0
             for i in range(x, min(x + run, width)):
                 grid[row][i] = None
             x += run + 1
@@ -145,7 +138,7 @@ def chip_edges(grid, rng):
                 grid[y][x] = None
     for top in (True, False):
         for left in (True, False):
-            size = rng.randint(2, 5)
+            size = rng.randint(1, 2)
             for j in range(size):
                 for i in range(size - j):
                     y = j if top else HEIGHT - 1 - j
