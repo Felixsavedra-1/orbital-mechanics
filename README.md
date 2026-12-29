@@ -6,13 +6,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Felixsavedra-1/orbital-mechanics/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Felixsavedra-1/orbital-mechanics/ci.yml?branch=main&style=flat-square&label=tests&labelColor=0A0A0B" alt="Test status"></a>
+  <a href="https://github.com/Felixsavedra-1/orbital-mechanics-engine/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Felixsavedra-1/orbital-mechanics-engine/ci.yml?branch=main&style=flat-square&label=tests&labelColor=0A0A0B" alt="Test status"></a>
   <a href="requirements.txt"><img src="https://img.shields.io/badge/Python_3.12-0A0A0B?style=flat-square&logo=python" alt="Python 3.12"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0A0A0B?style=flat-square&labelColor=0A0A0B" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <a href="https://felixsavedra-1.github.io/orbital-mechanics/solar_system.html"><picture><source media="(prefers-color-scheme: dark)" srcset="launch.gif"><img src="launch-light.gif" width="48" alt="Launch the live dashboard"></picture><br>
+  <a href="https://felixsavedra-1.github.io/orbital-mechanics-engine/solar_system.html"><picture><source media="(prefers-color-scheme: dark)" srcset="launch.gif"><img src="launch-light.gif" width="48" alt="Launch the live dashboard"></picture><br>
   <picture><source media="(prefers-color-scheme: dark)" srcset="launch-text.svg"><img src="launch-text-light.svg" width="220" alt="click to launch"></picture></a>
 </p>
 
@@ -22,11 +22,11 @@
 
 ## Quick start
 
-Open the [live page](https://felixsavedra-1.github.io/orbital-mechanics/solar_system.html), or run it yourself:
+Open the [live page](https://felixsavedra-1.github.io/orbital-mechanics-engine/solar_system.html), or run it yourself:
 
 ```bash
-git clone https://github.com/Felixsavedra-1/orbital-mechanics.git
-cd orbital-mechanics
+git clone https://github.com/Felixsavedra-1/orbital-mechanics-engine.git
+cd orbital-mechanics-engine
 
 open solar_system.html     # 3D dashboard, needs an internet connection
 python3 main.py            # text report, needs no installs
