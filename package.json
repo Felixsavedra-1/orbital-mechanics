@@ -2,11 +2,10 @@
   "name": "orbital-simulation-gif-capture",
   "version": "1.0.0",
   "private": true,
-  "description": "Records the README GIFs from the dashboard",
+  "description": "Records the README GIFs from the dashboard (needs ffmpeg and gifski)",
   "scripts": {
     "capture": "node capture_gif.js",
-    "capture:launch": "node capture_launch_gif.js",
-    "capture:missions": "node capture_mission_gifs.js"
+    "capture:launch": "node capture_launch_gif.js"
   },
   "dependencies": {
     "puppeteer": "^22.0.0"

@@ -1,8 +1,7 @@
 # Orbital Mechanics Engine
 
 <p align="center">
-  <img src="dashboard.gif" width="100%" alt="The solar system dashboard, flying from the full system to Saturn and then Earth">
-  <img src="missions.gif" width="100%" alt="Moon and Mars missions: hot staging, tanker docking, lunar landing, then lunar departure, depot docking, atmospheric entry and Mars landing">
+  <img src="dashboard.gif" width="100%" alt="One tour of the dashboard's three tabs, each opening on the full interface before the close-ups. Solar System: the planets, Saturn and Earth. Moon: hot staging, tanker docking, departure burn and lunar landing. Mars: lunar liftoff, atmospheric entry, landing burn and touchdown.">
 </p>
 
 <p align="center">

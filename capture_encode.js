@@ -1,4 +1,6 @@
 const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const puppeteer = require('puppeteer');
 
@@ -18,6 +20,22 @@ function gifWriter(file, width, fps = FPS) {
   return {
     add: (png) => new Promise((resolve, reject) => ffmpeg.stdin.write(png, (err) => (err ? reject(err) : resolve()))),
     finish: () => { ffmpeg.stdin.end(); return finished; },
+  };
+}
+
+// gifski dithers across frames: about half the size of gifWriter on long footage. Needs `gifski` on the PATH.
+function gifskiWriter(file, width, fps, quality) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbital-gif-')), frames = [];
+  return {
+    add: async (png) => {
+      frames.push(path.join(dir, `${String(frames.length).padStart(5, '0')}.png`));
+      await fs.promises.writeFile(frames[frames.length - 1], png);
+    },
+    finish: () => new Promise((resolve, reject) => {
+      const gifski = spawn('gifski', ['-q', '--fps', String(fps), '--width', String(width), '--quality', String(quality), '-o', file, ...frames], { stdio: 'inherit' });
+      gifski.on('error', reject);
+      gifski.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`gifski exited with code ${code}`))));
+    }).finally(() => fs.rmSync(dir, { recursive: true, force: true })),
   };
 }
 
@@ -43,11 +61,15 @@ async function openDashboard(browser, viewport) {
   return page;
 }
 
-async function capture(file, width, script, { viewport = VIEWPORT, fps = FPS, transparent = false } = {}) {
+async function capture(file, width, script, { viewport = VIEWPORT, fps = FPS, quality, transparent = false } = {}) {
   const browser = await puppeteer.launch({ args: ['--no-sandbox', '--enable-gpu', '--ignore-gpu-blocklist'], protocolTimeout: 120000 });
   try {
-    const page = await openDashboard(browser, viewport), gif = gifWriter(path.join(__dirname, file), width, fps);
-    const pump = (ms) => page.evaluate((total) => { for (let t = 0; t < total; t += 50) __tick(50); }, ms);   // animate() clamps dt at 50 ms
+    const page = await openDashboard(browser, viewport), write = quality ? gifskiWriter : gifWriter;
+    const gif = write(path.join(__dirname, file), width, fps, quality);
+    const pump = (ms) => page.evaluate((total) => {
+      const steps = Math.ceil(total / 50);   // animate() clamps dt at 50 ms
+      for (let i = 0; i < steps; i++) __tick(total / steps);
+    }, ms);
     const shoot = async () => gif.add(await page.screenshot({ type: 'png', omitBackground: transparent }));
     const film = async (ms) => {
       for (let t = 0; t < ms; t += 1000 / fps) {
